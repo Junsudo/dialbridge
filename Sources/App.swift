@@ -1,0 +1,179 @@
+import Cocoa
+import ServiceManagement
+
+let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
+let isKorean = Locale.preferredLanguages.first?.hasPrefix("ko") == true
+func L(_ ko: String, _ en: String) -> String { isKorean ? ko : en }
+
+let supportDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/DialBridge")
+let mappingURL = supportDir.appendingPathComponent("mapping.json")
+
+enum Log {
+  static let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DialBridge.log")
+  /// Appends one line; the file is truncated once it passes 256 KB so it can never grow unbounded.
+  static func write(_ s: String) {
+    let line = Data("\(ISO8601DateFormatter().string(from: Date())) \(s)\n".utf8)
+    if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path), (attrs[.size] as? Int ?? 0) > 256_000 {
+      try? FileManager.default.removeItem(at: url)
+    }
+    if let h = try? FileHandle(forWritingTo: url) { defer { try? h.close() }; _ = try? h.seekToEnd(); try? h.write(contentsOf: line) }
+    else { try? line.write(to: url) }
+  }
+}
+
+let lightroomBundleIDs: Set<String> = ["com.adobe.mas.lightroomCC", "com.adobe.lightroomCC"]
+func isLightroom(_ a: NSRunningApplication) -> Bool { lightroomBundleIDs.contains(a.bundleIdentifier ?? "") }
+
+final class AppController: NSObject, NSApplicationDelegate {
+  let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+  let deviceLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+  let lightroomLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+  let lastLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+  let pauseItem = NSMenuItem(title: L("일시 정지", "Pause"), action: #selector(togglePause), keyEquivalent: "p")
+  let loginItem = NSMenuItem(title: L("로그인 시 실행", "Open at login"), action: #selector(toggleLogin), keyEquivalent: "")
+
+  var mapping = Mapping.defaults
+  let lightroom = Lightroom()
+  var midi: MIDIInput!
+  var paused = false, fn = false, deviceConnected = false
+  var askedForAccessibility = false
+
+  func applicationDidFinishLaunching(_ n: Notification) {
+    loadMapping()
+    buildMenu()
+    lightroom.onState = { [weak self] _ in self?.refresh() }
+    midi = MIDIInput(deviceName: mapping.midiDeviceName)
+    midi.onConnection = { [weak self] ok in self?.deviceConnected = ok; self?.refresh() }
+    midi.onEvent = { [weak self] e in self?.handle(e) }
+    if !midi.start() { setLast(L("MIDI를 시작하지 못했어요", "Couldn't start MIDI")) }
+    // Connect only when Lightroom is running; otherwise wait for it to launch (no polling).
+    let ws = NSWorkspace.shared
+    ws.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
+      if let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, isLightroom(a) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self?.lightroom.connectIfNeeded() }   // give it time to open its socket
+      }
+    }
+    if ws.runningApplications.contains(where: isLightroom) { lightroom.connectIfNeeded() }
+    refresh()
+  }
+
+  // MARK: Input
+
+  func handle(_ e: Event) {
+    switch e {
+    case .press(mapping.fnControl): fn = true; refresh(); return
+    case .release(mapping.fnControl): fn = false; refresh(); return
+    case .release: return
+    default: break
+    }
+    guard !paused else { return }
+    if !lightroom.isReady { lightroom.connectIfNeeded(); return }
+    switch e {
+    case .turn(let id, let n):
+      guard let p = mapping.param(id) else { unmapped("CC \(id)"); return }
+      lightroom.step(p, fn ? n * mapping.fnDialMultiplier : n)
+    case .press(let id):
+      switch mapping.action(id, fn: fn) {
+      case .command(let c): lightroom.send(c); setLast(label(id) ?? c)
+      case .reset:
+        if let p = mapping.param(id) { lightroom.reset(p); setLast(L("기본값으로: ", "Reset: ") + (mapping.dials[String(id)]?.label ?? p)) }
+      case .preset(let name):
+        lightroom.applyPreset(named: name) { [weak self] in self?.setLast(L("프리셋 없음: ", "Preset not found: ") + name) }
+        setLast(L("프리셋: ", "Preset: ") + name)
+      case .key(let k): sendKey(k); setLast(label(id) ?? k)
+      case .none: unmapped("Note \(id)")
+      }
+    case .release: break
+    }
+  }
+
+  func label(_ id: Int) -> String? { (fn ? mapping.fnButtons[String(id)] : nil)?.label ?? mapping.buttons[String(id)]?.label }
+
+  func unmapped(_ what: String) {
+    setLast(L("지정 안 됨: ", "Not mapped: ") + what)
+    Log.write("unmapped \(what)\(fn ? " (Fn)" : "")")
+  }
+
+  /// Sends a keyboard shortcut straight to Lightroom. Needs Accessibility permission; asks once per launch.
+  func sendKey(_ key: String) {
+    guard let code = keyCodes[key.lowercased()] else { setLast(L("알 수 없는 키: ", "Unknown key: ") + key); return }
+    let prompt = !askedForAccessibility
+    askedForAccessibility = true
+    guard AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary) else {
+      setLast(L("단축키 버튼에는 손쉬운 사용 권한이 필요해요", "Shortcut buttons need Accessibility permission")); return
+    }
+    guard let lr = NSWorkspace.shared.runningApplications.first(where: isLightroom) else { return }
+    let src = CGEventSource(stateID: .hidSystemState)
+    for down in [true, false] { CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)?.postToPid(lr.processIdentifier) }
+  }
+
+  // MARK: Menu
+
+  func buildMenu() {
+    let m = NSMenu()
+    m.autoenablesItems = false
+    for line in [deviceLine, lightroomLine, lastLine] { line.isEnabled = false; m.addItem(line) }
+    m.addItem(.separator())
+    pauseItem.target = self; m.addItem(pauseItem)
+    loginItem.target = self; m.addItem(loginItem)
+    m.addItem(.separator())
+    m.addItem(menuItem(L("매핑 파일 열기…", "Open mapping file…"), #selector(openMapping)))
+    m.addItem(menuItem(L("매핑 다시 불러오기", "Reload mapping"), #selector(reloadMapping), "r"))
+    m.addItem(menuItem(L("로그 보기", "Show log"), #selector(openLog)))
+    m.addItem(menuItem(L("Lightroom 다시 연결", "Reconnect to Lightroom"), #selector(reconnect)))
+    m.addItem(.separator())
+    let about = NSMenuItem(title: "DialBridge \(appVersion)", action: nil, keyEquivalent: ""); about.isEnabled = false; m.addItem(about)
+    m.addItem(withTitle: L("종료", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    item.menu = m
+  }
+
+  func menuItem(_ title: String, _ sel: Selector, _ key: String = "") -> NSMenuItem {
+    let i = NSMenuItem(title: title, action: sel, keyEquivalent: key); i.target = self; return i
+  }
+
+  func setLast(_ s: String) { lastLine.title = s }
+
+  func refresh() {
+    deviceLine.title = deviceConnected ? "● \(mapping.midiDeviceName)" : "○ \(mapping.midiDeviceName) " + L("연결 안 됨", "not connected")
+    switch lightroom.state {
+    case .ready(let v): lightroomLine.title = "● Lightroom \(v)"
+    case .connecting: lightroomLine.title = "◌ Lightroom " + L("연결 중…", "connecting…")
+    case .idle: lightroomLine.title = "○ Lightroom"
+    case .failed(let why): lightroomLine.title = "○ " + why
+    }
+    let ok = deviceConnected && lightroom.isReady
+    item.button?.title = paused ? "LD ‖" : (fn ? "LD Fn" : (ok ? "LD ●" : "LD ○"))
+    pauseItem.title = paused ? L("다시 켜기", "Resume") : L("일시 정지", "Pause")
+    loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+  }
+
+  @objc func togglePause() { paused.toggle(); refresh() }
+
+  @objc func toggleLogin() {
+    do {
+      if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+    } catch { setLast(L("로그인 항목 설정 실패: ", "Login item failed: ") + error.localizedDescription) }
+    refresh()
+  }
+
+  @objc func openMapping() { NSWorkspace.shared.open(mappingURL) }
+  @objc func openLog() { if !FileManager.default.fileExists(atPath: Log.url.path) { Log.write("log created") }; NSWorkspace.shared.open(Log.url) }
+  @objc func reconnect() { lightroom.connectIfNeeded() }
+
+  @objc func reloadMapping() {
+    loadMapping()
+    midi.deviceName = mapping.midiDeviceName
+    midi.attach()
+    lightroom.forgetPresets()
+    refresh()
+  }
+
+  func loadMapping() {
+    do { mapping = try Mapping.load(from: mappingURL); setLast(L("매핑 불러옴", "Mapping loaded")) }
+    catch {
+      mapping = .defaults
+      setLast(L("매핑 파일 오류 · 기본값 사용", "Mapping file error · using defaults"))
+      Log.write("mapping.json error: \(error)")
+    }
+  }
+}
