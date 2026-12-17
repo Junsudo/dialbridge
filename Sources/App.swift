@@ -2,7 +2,12 @@ import Cocoa
 import ServiceManagement
 
 let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
-let isKorean = Locale.preferredLanguages.first?.hasPrefix("ko") == true
+/// "system", "ko" or "en". Chosen in Settings; "system" follows macOS.
+var appLanguage: String {
+  get { UserDefaults.standard.string(forKey: "language") ?? "system" }
+  set { UserDefaults.standard.set(newValue, forKey: "language") }
+}
+var isKorean: Bool { appLanguage == "system" ? Locale.preferredLanguages.first?.hasPrefix("ko") == true : appLanguage == "ko" }
 func L(_ ko: String, _ en: String) -> String { isKorean ? ko : en }
 
 let supportDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/DialBridge")
@@ -194,6 +199,11 @@ final class AppController: NSObject, NSApplicationDelegate {
   }
 
   @objc func openSettings() {
+    settings.onLanguage = { [weak self] in
+      guard let self else { return }
+      self.pauseItem.title = ""; self.loginItem.title = L("로그인 시 실행", "Open at login")
+      self.buildMenu(); self.refresh()
+    }
     settings.show(mapping: mapping, presets: []) { [weak self] m in
       guard let self else { return }
       do { try m.save(to: mappingURL) } catch { self.settings.model?.status = L("저장 실패: ", "Save failed: ") + error.localizedDescription; return }

@@ -11,54 +11,55 @@ enum Catalog {
 
   static let controls: [Control] = {
     var c: [Control] = []
-    let main = L("다이얼", "Dials"), hsl = L("색상 다이얼 (HSL / 흑백)", "Color dials (HSL / B&W)")
+    let main = L("다이얼", "Dials"), hsl = L("컬러 휠", "Color wheels")
     let keys = L("버튼", "Buttons"), presets = L("프리셋 버튼", "Preset buttons")
-    for (id, ko, en) in [(33, "노출", "Exposure"), (46, "대비", "Contrast"), (40, "하이라이트", "Highlights"),
-                         (44, "섀도", "Shadows"), (35, "화이트", "Whites"), (34, "블랙", "Blacks"),
-                         (38, "색온도", "Temperature"), (39, "색조", "Tint"), (37, "생동감", "Vibrance"),
-                         (36, "채도", "Saturation"), (45, "부분 대비", "Clarity"), (41, "D1", "D1"), (42, "D2", "D2"),
-                         (48, "자르기", "Crop")] {
+    for (id, ko, en) in [(33, "Exposure 다이얼", "Exposure dial"), (46, "Contrast 다이얼", "Contrast dial"),
+                         (40, "Highlights 다이얼", "Highlights dial"), (44, "Shadows 다이얼", "Shadows dial"),
+                         (35, "Whites 다이얼", "Whites dial"), (34, "Blacks 다이얼", "Blacks dial"),
+                         (38, "Temperature 다이얼", "Temperature dial"), (39, "Tint 다이얼", "Tint dial"),
+                         (37, "Vibrance 다이얼", "Vibrance dial"), (36, "Saturation 다이얼", "Saturation dial"),
+                         (45, "Clarity 다이얼", "Clarity dial"), (41, "D1 다이얼", "D1 dial"), (42, "D2 다이얼", "D2 dial"),
+                         (48, "Control Dial", "Control Dial")] {
       c.append(Control(id: id, name: L(ko, en), isDial: true, group: main))
     }
-    for (row, (ko, en)) in [("색상", "Hue"), ("채도", "Saturation"), ("광도", "Luminance"), ("흑백", "B&W")].enumerated() {
+    for (row, (ko, en)) in [("Hue", "Hue"), ("Sat", "Sat"), ("Lum", "Lum"), ("B&W", "B&W")].enumerated() {
       for (i, col) in colors.enumerated() {
-        c.append(Control(id: 1 + row * 8 + i, name: L("\(ko) · \(col.1)", "\(en) · \(col.0)"), isDial: true, group: hsl))
+        c.append(Control(id: 1 + row * 8 + i, name: L("\(col.1) 휠 (\(ko) 페이지)", "\(col.0) wheel (\(en) page)"), isDial: true, group: hsl))
       }
     }
-    let buttons: [(Int, String, String)] = [
-      (49, "C1", "C1"), (50, "C2", "C2"), (51, "C3", "C3"), (52, "C4", "C4"), (53, "C5", "C5"), (54, "C6", "C6"),
-      (114, "L1", "L1"), (115, "L2", "L2"), (116, "L3", "L3"),
-      (65, "– / Col 키", "– / Col key"), (66, "별점 1", "Rating 1"), (67, "별점 2", "Rating 2"), (68, "별점 3", "Rating 3"),
-      (69, "별점 4", "Rating 4"), (70, "별점 5", "Rating 5"),
-      (71, "빨강 라벨", "Red label"), (72, "노랑 라벨", "Yellow label"), (73, "초록 라벨", "Green label"),
-      (74, "파랑 라벨", "Blue label"), (75, "보라 라벨", "Purple label"),
-      (76, "↑", "↑"), (77, "↓", "↓"), (78, "←", "←"), (79, "→", "→"),
-      (95, "Undo", "Undo"), (96, "Redo", "Redo"), (92, "Copy", "Copy"), (93, "Paste", "Paste"),
-      (88, "Export", "Export"), (97, "화면 모드", "Screen mode"), (100, "List", "List"),
-      (101, "기본 회전", "Default rotation"), (102, "Before/After", "Before/After"),
+    let buttons: [(Int, String)] = [
+      (49, "C1"), (50, "C2"), (51, "C3"), (52, "C4"), (53, "C5"), (54, "C6"), (114, "L1"), (115, "L2"), (116, "L3"),
+      (65, "– / Col"), (66, "Shift"), (67, "Ctrl"), (68, "⌘"), (69, "Alt"), (70, "Tab"),
+      (76, "↑"), (77, "↓"), (78, "←"), (79, "→"), (95, "Undo"), (96, "Redo"), (92, "Copy"), (93, "Paste"),
+      (88, "Export"), (97, "Screen Mode"), (102, "Before After"),
     ]
-    for (id, ko, en) in buttons { c.append(Control(id: id, name: L(ko, en), isDial: false, group: keys)) }
-    for i in 0..<8 { c.append(Control(id: 80 + i, name: "P\(i + 1)", isDial: false, group: presets)) }
+    for (id, label) in buttons { c.append(Control(id: id, name: L("\(label) 버튼", "\(label) button"), isDial: false, group: keys)) }
+    for (id, label, ko, en) in [(71, "Shift", "빨강", "red"), (72, "Ctrl", "노랑", "yellow"), (73, "⌘", "초록", "green"),
+                                (74, "Alt", "파랑", "blue"), (75, "Tab", "보라", "purple")] {
+      c.append(Control(id: id, name: L("\(label) 버튼 (Col 모드 · \(ko))", "\(label) button (Col mode · \(en))"), isDial: false, group: keys))
+    }
+    for i in 0..<8 { c.append(Control(id: 80 + i, name: L("P\(i + 1) 버튼", "P\(i + 1) button"), isDial: false, group: presets)) }
     return c
   }()
 
   static func control(_ id: Int) -> Control? { controls.first { $0.id == id } }
 
+  /// Korean names follow Lightroom's own Korean UI.
   static let params: [Item] = {
     var p: [Item] = [
-      ("Exposure2012", "노출", "Exposure"), ("Contrast2012", "대비", "Contrast"), ("Highlights2012", "하이라이트", "Highlights"),
-      ("Shadows2012", "섀도", "Shadows"), ("Whites2012", "화이트", "Whites"), ("Blacks2012", "블랙", "Blacks"),
-      ("Temperature", "색온도", "Temperature"), ("Tint", "색조", "Tint"), ("Vibrance", "생동감", "Vibrance"),
+      ("Exposure2012", "노출", "Exposure"), ("Contrast2012", "대비", "Contrast"), ("Highlights2012", "밝은 영역", "Highlights"),
+      ("Shadows2012", "어두운 영역", "Shadows"), ("Whites2012", "흰색 계열", "Whites"), ("Blacks2012", "검정 계열", "Blacks"),
+      ("Temperature", "색온도", "Temp"), ("Tint", "색조", "Tint"), ("Vibrance", "생동감", "Vibrance"),
       ("Saturation", "채도", "Saturation"), ("Texture", "텍스처", "Texture"), ("Clarity2012", "부분 대비", "Clarity"),
       ("Dehaze", "디헤이즈", "Dehaze"), ("PostCropVignetteAmount", "비네팅", "Vignette"), ("GrainAmount", "그레인", "Grain"),
-      ("Sharpness", "선명도", "Sharpening"), ("LuminanceSmoothing", "노이즈 감소", "Noise reduction"),
-      ("ColorNoiseReduction", "색상 노이즈 감소", "Color noise reduction"), ("straightenAngle", "수평 보정", "Straighten"),
-      ("PerspectiveVertical", "세로 원근", "Vertical perspective"), ("PerspectiveHorizontal", "가로 원근", "Horizontal perspective"),
-      ("PerspectiveRotate", "원근 회전", "Perspective rotate"), ("PerspectiveScale", "원근 비율", "Perspective scale"),
+      ("Sharpness", "선명하게 하기", "Sharpening"), ("LuminanceSmoothing", "노이즈 감소", "Noise reduction"),
+      ("ColorNoiseReduction", "색상 노이즈 감소", "Color noise reduction"), ("straightenAngle", "수평 맞추기", "Straighten"),
+      ("PerspectiveVertical", "세로 원근", "Vertical"), ("PerspectiveHorizontal", "가로 원근", "Horizontal"),
+      ("PerspectiveRotate", "회전", "Rotate"), ("PerspectiveScale", "비율", "Scale"),
       ("LensManualDistortionAmount", "왜곡", "Distortion"),
     ].map { Item(id: $0.0, name: L($0.1, $0.2)) }
     for (kind, ko, en) in [("HueAdjustment", "색상", "Hue"), ("SaturationAdjustment", "채도", "Saturation"),
-                           ("LuminanceAdjustment", "광도", "Luminance"), ("GrayMixer", "흑백 믹스", "B&W mix")] {
+                           ("LuminanceAdjustment", "광도", "Luminance"), ("GrayMixer", "흑백", "B&W")] {
       for col in colors { p.append(Item(id: kind + col.0, name: L("\(ko) · \(col.1)", "\(en) · \(col.0)"))) }
     }
     return p
@@ -71,25 +72,25 @@ enum Catalog {
     ("rating0", "별점 0", "Rating 0"), ("rating1", "별점 1", "Rating 1"), ("rating2", "별점 2", "Rating 2"),
     ("rating3", "별점 3", "Rating 3"), ("rating4", "별점 4", "Rating 4"), ("rating5", "별점 5", "Rating 5"),
     ("ratingIncrease", "별점 +1", "Rating +1"), ("ratingDecrease", "별점 −1", "Rating −1"),
-    ("flagPick", "픽", "Pick"), ("flagReject", "제외", "Reject"), ("flagUnflag", "플래그 해제", "Unflag"),
-    ("flagPickToggle", "픽 켜기/끄기", "Toggle pick"), ("flagRejectToggle", "제외 켜기/끄기", "Toggle reject"),
+    ("flagPick", "선택 플래그", "Pick"), ("flagReject", "제외 플래그", "Reject"), ("flagUnflag", "플래그 해제", "Unflag"),
+    ("flagPickToggle", "선택 플래그 켜기/끄기", "Toggle pick"), ("flagRejectToggle", "제외 플래그 켜기/끄기", "Toggle reject"),
     ("colorLabelRed", "빨강 라벨", "Red label"), ("colorLabelYellow", "노랑 라벨", "Yellow label"),
     ("colorLabelGreen", "초록 라벨", "Green label"), ("colorLabelBlue", "파랑 라벨", "Blue label"),
     ("colorLabelPurple", "보라 라벨", "Purple label"), ("colorLabelNone", "라벨 없음", "No label"),
-    ("setAutoTone", "자동 톤", "Auto tone"), ("setAutoWhiteBalance", "자동 화이트밸런스", "Auto white balance"),
+    ("setAutoTone", "자동 (톤)", "Auto tone"), ("setAutoWhiteBalance", "자동 화이트밸런스", "Auto white balance"),
     ("toggleBlackAndWhite", "흑백 전환", "Black & white"), ("toggleHDR", "HDR 전환", "Toggle HDR"),
-    ("showClipping", "클리핑 표시", "Show clipping"), ("revealAdjustedControls", "조정된 항목 보기", "Show adjusted controls"),
-    ("copyEditSettings", "편집 설정 복사", "Copy edit settings"), ("showCopyEditSettings", "복사할 설정 선택", "Choose settings to copy"),
+    ("showClipping", "클리핑 표시 켜기/끄기", "Show clipping"), ("revealAdjustedControls", "조정한 항목만 보기", "Show adjusted controls"),
+    ("copyEditSettings", "편집 설정 복사", "Copy edit settings"), ("showCopyEditSettings", "편집 설정 골라서 복사…", "Choose settings to copy…"),
     ("pasteEditSettings", "편집 설정 붙여넣기", "Paste edit settings"),
-    ("resetAllDevelopAdjustments", "모든 보정 초기화", "Reset all adjustments"), ("resetToOpen", "열었을 때로 되돌리기", "Reset to open"),
+    ("resetAllDevelopAdjustments", "모든 보정 초기화", "Reset all adjustments"), ("resetToOpen", "처음 열었을 때로", "Reset to open"),
     ("resetCrop", "자르기 초기화", "Reset crop"), ("cycleCropOverlay", "자르기 오버레이 변경", "Cycle crop overlay"),
     ("rotateAspectRatio", "비율 가로/세로 전환", "Rotate aspect ratio"), ("toggleConstrainAspectRatio", "비율 고정", "Constrain aspect ratio"),
     ("rotateLeft", "왼쪽 회전", "Rotate left"), ("rotateRight", "오른쪽 회전", "Rotate right"),
     ("flipHorizontal", "좌우 반전", "Flip horizontal"), ("flipVertical", "상하 반전", "Flip vertical"),
-    ("toggleZoom", "줌 전환", "Toggle zoom"), ("zoomToFit", "화면 맞춤", "Zoom to fit"), ("zoomToFill", "화면 채우기", "Zoom to fill"),
-    ("zoomToOneToOne", "1:1", "Zoom 1:1"), ("zoomIn", "확대", "Zoom in"), ("zoomOut", "축소", "Zoom out"),
+    ("toggleZoom", "확대/축소 전환", "Toggle zoom"), ("zoomToFit", "화면 맞춤", "Zoom to fit"), ("zoomToFill", "화면 채우기", "Zoom to fill"),
+    ("zoomToOneToOne", "100%로 보기", "Zoom 1:1"), ("zoomIn", "확대", "Zoom in"), ("zoomOut", "축소", "Zoom out"),
     ("selectAll", "모두 선택", "Select all"), ("selectNone", "선택 해제", "Select none"), ("duplicatePhoto", "사진 복제", "Duplicate photo"),
-    ("openExport", "내보내기 창", "Export…"), ("exportWithPrevious", "지난 설정으로 내보내기", "Export with previous"),
+    ("openExport", "내보내기…", "Export…"), ("exportWithPrevious", "이전 설정으로 내보내기", "Export with previous"),
     ("editInPhotoshop", "Photoshop에서 편집", "Edit in Photoshop"), ("openHDRMerge", "HDR 병합", "HDR merge"),
     ("openPanoramaMerge", "파노라마 병합", "Panorama merge"), ("showFilters", "필터 보기", "Show filters"),
     ("clearFilters", "필터 해제", "Clear filters"), ("autoRedeye", "적목 자동 보정", "Auto red-eye"),
@@ -97,6 +98,25 @@ enum Catalog {
 
   static let keys: [String] = ["\\", "g", "e", "d", "f", "r", "k", "m", "y", "z", "space", "return", "tab", "escape", "delete",
                                 "left", "right", "up", "down"] + "abchijlnopqstuvwx0123456789".map(String.init)
+
+  /// Library groups for the settings window, in display order.
+  static var commandGroups: [(String, [Item])] {
+    let groups: [(String, String, [String])] = [
+      ("사진 이동·선택", "Browse & select", ["previousPhoto", "nextPhoto", "goBack", "goForward", "selectAll", "selectNone", "duplicatePhoto"]),
+      ("별점·플래그·라벨", "Rate, flag & label", ["rating0", "rating1", "rating2", "rating3", "rating4", "rating5", "ratingIncrease", "ratingDecrease",
+        "flagPick", "flagReject", "flagUnflag", "flagPickToggle", "flagRejectToggle",
+        "colorLabelRed", "colorLabelYellow", "colorLabelGreen", "colorLabelBlue", "colorLabelPurple", "colorLabelNone"]),
+      ("보정", "Edit", ["undo", "redo", "setAutoTone", "setAutoWhiteBalance", "toggleBlackAndWhite", "toggleHDR", "autoRedeye",
+        "resetAllDevelopAdjustments", "resetToOpen"]),
+      ("자르기·회전", "Crop & rotate", ["resetCrop", "cycleCropOverlay", "rotateAspectRatio", "toggleConstrainAspectRatio",
+        "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical"]),
+      ("보기", "View", ["toggleZoom", "zoomToFit", "zoomToFill", "zoomToOneToOne", "zoomIn", "zoomOut", "showClipping",
+        "revealAdjustedControls", "showFilters", "clearFilters"]),
+      ("편집 설정 복사", "Copy settings", ["copyEditSettings", "showCopyEditSettings", "pasteEditSettings"]),
+      ("내보내기·기타", "Export & more", ["openExport", "exportWithPrevious", "editInPhotoshop", "openHDRMerge", "openPanoramaMerge"]),
+    ]
+    return groups.map { g in (L(g.0, g.1), g.2.compactMap { id in commands.first { $0.id == id } }) }
+  }
 
   static func name(param: String) -> String { params.first { $0.id == param }?.name ?? param }
   static func name(command: String) -> String { commands.first { $0.id == command }?.name ?? command }
