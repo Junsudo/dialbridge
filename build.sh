@@ -4,7 +4,7 @@
 #   SIGN_IDENTITY="Developer ID Application: …" ./build.sh
 set -euo pipefail
 cd "${0:A:h}"
-VERSION=${VERSION:-0.1.0}
+VERSION=${VERSION:-0.2.0}
 out=build; app=$out/DialBridge.app
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$out/obj"
 for arch in arm64 x86_64; do

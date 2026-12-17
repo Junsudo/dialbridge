@@ -27,10 +27,10 @@ func decode(_ b: [UInt8]) -> Event? {
 }
 
 /// User-editable mapping, stored as JSON in ~/Library/Application Support/DialBridge/mapping.json.
-struct Mapping: Codable {
+struct Mapping: Codable, Equatable {
   init() {}
-  struct Dial: Codable { var param: String; var label: String? }
-  struct Button: Codable {
+  struct Dial: Codable, Equatable { var param: String; var label: String? }
+  struct Button: Codable, Equatable {
     var command: String?; var preset: String?; var key: String?; var label: String?
     var action: Action {
       if let command { return .command(command) }
@@ -71,6 +71,20 @@ extension Mapping {
     for (k, v) in try c.decodeIfPresent([String: Dial?].self, forKey: .dials) ?? [:] { dials[k] = v }
     for (k, v) in try c.decodeIfPresent([String: Button].self, forKey: .buttons) ?? [:] { buttons[k] = v }
     for (k, v) in try c.decodeIfPresent([String: Button].self, forKey: .fnButtons) ?? [:] { fnButtons[k] = v }
+  }
+
+  /// Writes every setting. A default dial that was removed is written as null so it stays unmapped on reload.
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: Keys.self)
+    try c.encode(midiDeviceName, forKey: .midiDeviceName)
+    try c.encode(fnControl, forKey: .fnControl)
+    try c.encode(fnDialMultiplier, forKey: .fnDialMultiplier)
+    try c.encode(dialPressResets, forKey: .dialPressResets)
+    var d: [String: Dial?] = dials.mapValues { Optional($0) }
+    for k in Mapping.defaults.dials.keys where dials[k] == nil { d[k] = .some(nil) }
+    try c.encode(d, forKey: .dials)
+    try c.encode(buttons, forKey: .buttons)
+    try c.encode(fnButtons, forKey: .fnButtons)
   }
 
   /// Defaults for Loupedeck+ (control IDs from the Loupedeck 6 software). Every Lightroom name here was checked

@@ -68,6 +68,7 @@ final class Lightroom: NSObject, URLSessionWebSocketDelegate {
     task?.cancel(with: .goingAway, reason: nil)
     task = nil
     waiting.removeAll()
+    presetLookupInFlight = false; presetWaiters.removeAll()
     state = newState
   }
 
@@ -99,28 +100,50 @@ final class Lightroom: NSObject, URLSessionWebSocketDelegate {
 
   /// Applies a preset by name. The name→ID table is built once, on first use.
   func applyPreset(named name: String, onMissing: @escaping () -> Void) {
-    if let table = presetIDs {
-      if let id = table[name] { send("applyPreset", [id]) } else { onMissing() }
-      return
+    loadPresets { [weak self] table in
+      if let id = table[name] { self?.send("applyPreset", [id]) } else { onMissing() }
     }
+  }
+
+  /// Preset names in Lightroom's order (for the settings window).
+  func presetNames(_ done: @escaping ([String]) -> Void) {
+    loadPresets { [weak self] _ in done(self?.presetOrder ?? []) }
+  }
+
+  private var presetOrder: [String] = []
+  private var presetWaiters: [([String: String]) -> Void] = []
+
+  private func loadPresets(_ done: @escaping ([String: String]) -> Void) {
+    if let presetIDs { done(presetIDs); return }
     guard isReady else { connectIfNeeded(); return }
+    presetWaiters.append(done)
     guard !presetLookupInFlight else { return }
     presetLookupInFlight = true
+    let finish: ([String], [String: String]) -> Void = { [weak self] order, table in
+      guard let self else { return }
+      self.presetOrder = order; self.presetIDs = table; self.presetLookupInFlight = false
+      let w = self.presetWaiters; self.presetWaiters = []
+      w.forEach { $0(table) }
+    }
     send("getPresetIDs") { [weak self] r in
-      guard let self, let ids = r.first as? [String] else { self?.presetLookupInFlight = false; return }
-      var table: [String: String] = [:], remaining = ids.count
-      if remaining == 0 { self.presetIDs = [:]; self.presetLookupInFlight = false; onMissing(); return }
-      for id in ids {
+      guard let self else { return }
+      let ids = r.first as? [String] ?? []
+      if ids.isEmpty { finish([], [:]); return }
+      var names = [String?](repeating: nil, count: ids.count), remaining = ids.count
+      for (i, id) in ids.enumerated() {
         self.send("getPresetName", [id]) { n in
-          if let s = n.first as? String, table[s] == nil { table[s] = id }
+          names[i] = n.first as? String
           remaining -= 1
-          if remaining == 0 { self.presetIDs = table; self.presetLookupInFlight = false; self.applyPreset(named: name, onMissing: onMissing) }
+          guard remaining == 0 else { return }
+          var table: [String: String] = [:], order: [String] = []
+          for (j, name) in names.enumerated() { if let name, table[name] == nil { table[name] = ids[j]; order.append(name) } }
+          finish(order, table)
         }
       }
     }
   }
 
-  func forgetPresets() { presetIDs = nil }
+  func forgetPresets() { if !presetLookupInFlight { presetIDs = nil } }
 
   func urlSession(_ s: URLSession, webSocketTask t: URLSessionWebSocketTask, didCloseWith c: URLSessionWebSocketTask.CloseCode, reason: Data?) {
     if t === task { close(.failed(L("Lightroom이 연결을 닫음", "Lightroom closed the connection"))) }

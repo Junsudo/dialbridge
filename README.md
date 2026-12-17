@@ -1,6 +1,9 @@
 # DialBridge
 
-Use a **Loupedeck+** with **Adobe Lightroom** (the cloud-based Lightroom, not Lightroom Classic) on macOS, with no Loupedeck or Logi Options+ software running.
+> ### ⚠️ For **Adobe Lightroom CC** (the cloud-based "Lightroom") only. **Lightroom Classic is NOT supported.**
+> ### ⚠️ **Adobe Lightroom CC**(클라우드 Lightroom) 전용이에요. **Lightroom Classic에서는 동작하지 않아요.**
+
+Use a **Loupedeck+** with Lightroom CC on macOS. You don't need the Loupedeck app or Logi Options+.
 
 DialBridge is a tiny menu-bar app (~500 KB, no background polling). It reads the Loupedeck+ over MIDI and drives Lightroom through Lightroom's own external-controller connection.
 
@@ -9,7 +12,7 @@ DialBridge is a tiny menu-bar app (~500 KB, no background polling). It reads the
 ## Requirements
 
 - macOS 13 or later (Apple Silicon or Intel)
-- Adobe Lightroom 9 or later, with **Preferences › Interface › Enable external controllers** turned on (restart Lightroom after turning it on)
+- Adobe **Lightroom CC** (cloud Lightroom) 9 or later, not Lightroom Classic, with **Preferences › Interface › Enable external controllers** turned on (restart Lightroom after turning it on)
 - A Loupedeck+ connected over USB
 - Quit the Loupedeck app and Logi Options+ / Logi Plugin Service, so two apps don't react to the same dial
 
@@ -44,7 +47,9 @@ The Before/After and List buttons send keyboard shortcuts to Lightroom. The firs
 
 ## Customize
 
-Menu › **Open mapping file…** opens `~/Library/Application Support/DialBridge/mapping.json`. Edit it, then choose **Reload mapping**. The file starts out with every default. To override a control, give its entry new values. Anything you remove from the file falls back to its default.
+Menu › **Settings…** shows a drawing of the Loupedeck+. Click a button or dial, or just press it on the device, and choose what it does: a Lightroom action, a preset, a keyboard shortcut, or nothing. You can set a separate action for when Fn is held. Click **Save** and the change applies right away.
+
+If you'd rather edit the file directly, use Menu › **Open mapping file…** opens `~/Library/Application Support/DialBridge/mapping.json`. Edit it, then choose **Reload mapping**. The file starts out with every default. To override a control, give its entry new values. Anything you remove from the file falls back to its default.
 
 ```json
 {
@@ -73,15 +78,25 @@ When "Enable external controllers" is on, Lightroom listens on `ws://127.0.0.1:7
 
 Build from source: `./build.sh` (Xcode Command Line Tools). `DialBridge --selftest` runs the offline tests and never contacts Lightroom.
 
-Thanks to [loupedeck-lightroom-cc](https://github.com/adamkarnowka/loupedeck-lightroom-cc), which showed how Lightroom's controller connection is used.
+## Where this comes from
 
-Not affiliated with Adobe, Logitech or Loupedeck. Lightroom is a trademark of Adobe. Loupedeck is a trademark of Logitech.
+- **Lightroom connection:** Lightroom CC ships with its own external-controller connection, which Adobe added for hardware controllers. The way to talk to it (`register`, `increment`, `decrement` and so on) was learned from the open-source [loupedeck-lightroom-cc](https://github.com/adamkarnowka/loupedeck-lightroom-cc) plugin by Adam Karnowka (MIT). No code from it is copied here.
+- **Lightroom action names** (`undo`, `rating3`, `toggleBlackAndWhite` and so on) are the names Lightroom CC accepts over that connection.
+- **Loupedeck+ control numbers** are the standard USB MIDI messages the device sends. They were read from the device's own MIDI output. Control names follow the Loupedeck+ user manual.
+- **The input side** started as a personal prototype that read the Loupedeck+ over MIDI and was rewritten for this project.
+- **The device drawing** in the settings window is drawn from simple shapes. It is not a Logitech or Loupedeck image.
+
+## Legal
+
+DialBridge is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by Logitech, Loupedeck or Adobe. "Loupedeck" and "Loupedeck+" are trademarks of Logitech. "Adobe" and "Lightroom" are trademarks of Adobe. These names are used only to say what hardware and software DialBridge works with. The project contains no Logitech, Loupedeck or Adobe code, logos, images or files. It talks only to the device's standard MIDI output and to Lightroom's own controller connection on your Mac. Use it at your own risk. See [LICENSE](LICENSE) (MIT).
 
 ---
 
 ## 한국어
 
-Loupedeck+를 **Adobe Lightroom**(클라우드 Lightroom, Classic 아님)에 바로 연결하는 메뉴바 앱이에요. Loupedeck 소프트웨어나 Logi Options+는 필요 없어요.
+**Lightroom CC(클라우드 Lightroom) 전용이에요. Lightroom Classic에서는 동작하지 않아요.**
+
+Loupedeck+를 Lightroom CC에 바로 연결하는 메뉴바 앱이에요. Loupedeck 앱이나 Logi Options+는 필요 없어요.
 
 **준비**
 - macOS 13 이상이 필요해요.
@@ -95,7 +110,13 @@ Loupedeck+를 **Adobe Lightroom**(클라우드 Lightroom, Classic 아님)에 바
 4. 메뉴에서 **로그인 시 실행**을 켜면 부팅할 때 자동으로 켜져요.
 
 **설정**
-- 메뉴 › **매핑 파일 열기…**에서 버튼과 다이얼 동작을 바꾸고, **매핑 다시 불러오기**를 누르세요. 형식은 위 영어 설명과 같아요.
+- 메뉴 › **설정…**을 열면 Loupedeck+ 그림이 나와요. 버튼이나 다이얼을 클릭하거나 기기에서 직접 누르고, 원하는 동작을 고르세요. 고를 수 있는 건 Lightroom 기능, 프리셋, 단축키, 없음이에요. Fn을 누른 채로 쓸 동작도 따로 정할 수 있어요.
 - P1–P8에는 쓰고 싶은 프리셋 이름을 적어 주세요.
 - 전/후 비교 버튼과 List 버튼만 **손쉬운 사용** 권한이 필요해요.
 - **Fn을 누른 채로** 다이얼을 돌리면 5배로 움직여요.
+
+**출처와 법적 고지**
+- Lightroom 연결 방식은 [loupedeck-lightroom-cc](https://github.com/adamkarnowka/loupedeck-lightroom-cc)(MIT)를 보고 알게 됐어요. 그 코드는 가져오지 않았어요.
+- 버튼 번호는 기기가 보내는 표준 MIDI 신호예요.
+- 설정 창의 기기 그림은 직접 그렸어요.
+- 로지텍·Loupedeck·어도비와 관계없는 비공식 프로젝트예요. 각 상표는 해당 회사 소유이고, 어느 회사의 코드·로고·이미지도 들어 있지 않아요.

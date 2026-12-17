@@ -37,6 +37,7 @@ final class AppController: NSObject, NSApplicationDelegate {
   var midi: MIDIInput!
   var paused = false, fn = false, deviceConnected = false
   var askedForAccessibility = false
+  let settings = SettingsWindow()
 
   func applicationDidFinishLaunching(_ n: Notification) {
     loadMapping()
@@ -55,6 +56,31 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
     if ws.runningApplications.contains(where: isLightroom) { lightroom.connectIfNeeded() }
     refresh()
+    if !UserDefaults.standard.bool(forKey: "welcomed") {
+      UserDefaults.standard.set(true, forKey: "welcomed")
+      let a = NSAlert()
+      a.messageText = L("DialBridge — Loupedeck+ × Lightroom (CC)", "DialBridge — Loupedeck+ × Lightroom (CC)")
+      a.informativeText = L("""
+        클라우드 Lightroom(예전 Lightroom CC) 전용이에요. Lightroom Classic에서는 동작하지 않아요.
+
+        1. Lightroom › 환경설정 › 인터페이스 › "외부 컨트롤러 활성화"를 켜고 Lightroom을 다시 시작하세요.
+        2. Loupedeck 앱과 Logi Options+는 꺼 주세요.
+        3. Lightroom에 페어링 창이 뜨면 Pair를 누르세요.
+
+        버튼 배치는 메뉴바 LD › 설정에서 바꿀 수 있어요.
+        """, """
+        For the cloud-based Lightroom (formerly Lightroom CC) only. Lightroom Classic is not supported.
+
+        1. In Lightroom › Preferences › Interface, turn on "Enable external controllers" and restart Lightroom.
+        2. Quit the Loupedeck app and Logi Options+.
+        3. When Lightroom asks to pair, click Pair.
+
+        Change what each control does in the menu bar: LD › Settings.
+        """)
+      a.addButton(withTitle: L("설정 열기", "Open Settings")); a.addButton(withTitle: L("닫기", "Close"))
+      NSApp.activate(ignoringOtherApps: true)
+      if a.runModal() == .alertFirstButtonReturn { openSettings() }
+    }
   }
 
   // MARK: Input
@@ -65,6 +91,11 @@ final class AppController: NSObject, NSApplicationDelegate {
     case .release(mapping.fnControl): fn = false; refresh(); return
     case .release: return
     default: break
+    }
+    if settings.isLearning {
+      if case .turn(let id, _) = e { settings.model?.select(id) }
+      if case .press(let id) = e { settings.model?.select(id) }
+      return
     }
     guard !paused else { return }
     if !lightroom.isReady { lightroom.connectIfNeeded(); return }
@@ -117,6 +148,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     pauseItem.target = self; m.addItem(pauseItem)
     loginItem.target = self; m.addItem(loginItem)
     m.addItem(.separator())
+    m.addItem(menuItem(L("설정…", "Settings…"), #selector(openSettings), ","))
     m.addItem(menuItem(L("매핑 파일 열기…", "Open mapping file…"), #selector(openMapping)))
     m.addItem(menuItem(L("매핑 다시 불러오기", "Reload mapping"), #selector(reloadMapping), "r"))
     m.addItem(menuItem(L("로그 보기", "Show log"), #selector(openLog)))
@@ -141,6 +173,11 @@ final class AppController: NSObject, NSApplicationDelegate {
     case .idle: lightroomLine.title = "○ Lightroom"
     case .failed(let why): lightroomLine.title = "○ " + why
     }
+    if case .ready = lightroom.state, let m = settings.model, m.presets.isEmpty {
+      lightroom.presetNames { [weak self] names in self?.settings.model?.presets = names }
+    }
+    settings.model?.deviceStatus = deviceLine.title
+    settings.model?.lightroomStatus = lightroomLine.title
     let ok = deviceConnected && lightroom.isReady
     item.button?.title = paused ? "LD ‖" : (fn ? "LD Fn" : (ok ? "LD ●" : "LD ○"))
     pauseItem.title = paused ? L("다시 켜기", "Resume") : L("일시 정지", "Pause")
@@ -153,6 +190,16 @@ final class AppController: NSObject, NSApplicationDelegate {
     do {
       if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
     } catch { setLast(L("로그인 항목 설정 실패: ", "Login item failed: ") + error.localizedDescription) }
+    refresh()
+  }
+
+  @objc func openSettings() {
+    settings.show(mapping: mapping, presets: []) { [weak self] m in
+      guard let self else { return }
+      do { try m.save(to: mappingURL) } catch { self.settings.model?.status = L("저장 실패: ", "Save failed: ") + error.localizedDescription; return }
+      self.reloadMapping()
+    }
+    if lightroom.isReady { lightroom.presetNames { [weak self] names in self?.settings.model?.presets = names } }
     refresh()
   }
 

@@ -35,6 +35,11 @@ enum SelfTest {
       try Data("{\"buttons\":{\"66\":{}},\"dials\":{\"33\":null},\"fnDialMultiplier\":999}".utf8).write(to: tmp)
       let unmap = try Mapping.load(from: tmp)
       check(unmap.action(66, fn: false) == .none && unmap.param(33) == nil && unmap.fnDialMultiplier == 20, "unmap + clamp")
+      var edited = Mapping.defaults
+      edited.dials["41"] = nil; edited.buttons["80"] = .init(preset: "X")
+      try edited.save(to: tmp)
+      let back = try Mapping.load(from: tmp)
+      check(back.param(41) == nil && back.action(80, fn: false) == .preset("X") && back == edited, "save keeps unmapped dials")
       try Data("{ not json".utf8).write(to: tmp)
       check((try? Mapping.load(from: tmp)) == nil, "broken json is an error, not a crash")
     } catch { check(false, "json: \(error)") }
