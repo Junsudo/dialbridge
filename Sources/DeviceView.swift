@@ -94,7 +94,7 @@ struct DeviceView: View {
     let selected = model.selected == part.id
     let ring = selected ? Color.accentColor : Color(white: 0.36)
     let width: CGFloat = selected ? 2.4 : 1
-    let label = Font.system(size: 6.6 * s, weight: .medium)
+    let label = Font.app(6.6 * s, .medium)
     Group {
       switch part.shape {
       case .key(let w):
@@ -131,7 +131,7 @@ struct DeviceView: View {
       case .dot:
         Circle().fill(Color(white: 0.09)).overlay(Circle().stroke(ring, lineWidth: width))
           .frame(width: 15 * s, height: 15 * s)
-          .overlay(Text(part.label).font(.system(size: 5.8 * s, weight: .medium)).foregroundStyle(ink))
+          .overlay(Text(part.label).font(.app(5.8 * s, .medium)).foregroundStyle(ink))
       case .wheel(let led):
         VStack(spacing: 5 * s) {
           ZStack {

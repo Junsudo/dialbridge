@@ -12,6 +12,7 @@ for arch in arm64 x86_64; do
 done
 lipo -create "$out"/obj/DialBridge-{arm64,x86_64} -output "$app/Contents/MacOS/DialBridge"
 sed "s/VERSION/$VERSION/g" Resources/Info.plist > "$app/Contents/Info.plist"
+mkdir -p "$app/Contents/Resources" && cp -R Resources/Fonts "$app/Contents/Resources/"
 "$app/Contents/MacOS/DialBridge" --selftest
 xattr -cr "$app"
 codesign --force --options runtime --timestamp=none -s "${SIGN_IDENTITY:--}" "$app"

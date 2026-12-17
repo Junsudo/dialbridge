@@ -85,6 +85,7 @@ Build from source: `./build.sh` (Xcode Command Line Tools). `DialBridge --selfte
 - **Loupedeck+ control numbers** are the standard USB MIDI messages the device sends. They were read from the device's own MIDI output. Control names follow the Loupedeck+ user manual.
 - **The input side** started as a personal prototype that read the Loupedeck+ over MIDI and was rewritten for this project.
 - **The device drawing** in the settings window is drawn from simple shapes. It is not a Logitech or Loupedeck image.
+- **Typeface:** the settings window uses [Pretendard](https://github.com/orioncactus/pretendard) 1.3.9 by Kil Hyung-jin, bundled under the SIL Open Font License 1.1 (`Resources/Fonts/OFL.txt`).
 
 ## Legal
 
@@ -119,4 +120,5 @@ Loupedeck+를 Lightroom CC에 바로 연결하는 메뉴바 앱이에요. Louped
 - Lightroom 연결 방식은 [loupedeck-lightroom-cc](https://github.com/adamkarnowka/loupedeck-lightroom-cc)(MIT)를 보고 알게 됐어요. 그 코드는 가져오지 않았어요.
 - 버튼 번호는 기기가 보내는 표준 MIDI 신호예요.
 - 설정 창의 기기 그림은 직접 그렸어요.
+- 글꼴은 [Pretendard](https://github.com/orioncactus/pretendard)(SIL Open Font License 1.1)를 넣었어요.
 - 로지텍·Loupedeck·어도비와 관계없는 비공식 프로젝트예요. 각 상표는 해당 회사 소유이고, 어느 회사의 코드·로고·이미지도 들어 있지 않아요.
