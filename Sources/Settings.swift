@@ -106,10 +106,11 @@ extension SettingsModel {
   func clearTurn(_ id: Int) { mapping.dials[String(id)] = nil; changed() }
 }
 
-private let canvasColor = Color(white: 0.1)
-private let panelColor = Color(white: 0.1)
-private let barColor = Color(white: 0.1)
-private let hairline = Color.white.opacity(0.07)
+// Palette follows Lightroom's own dark UI: near-black work area, charcoal panels, crisp black separators.
+private let canvasColor = Color(white: 0.075)
+private let panelColor = Color(white: 0.15)
+private let barColor = Color(white: 0.15)
+private let hairline = Color.black.opacity(0.55)
 
 /// Layout follows the usual controller-editor pattern: top bar with device and application,
 /// the device large in the middle, the action library on the right.
@@ -122,10 +123,10 @@ struct SettingsView: View {
       Rectangle().fill(hairline).frame(height: 1)
       HStack(spacing: 0) {
         VStack(spacing: 0) {
-          DeviceView(model: model)
-            .padding(.horizontal, 36).padding(.top, 28).padding(.bottom, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-          inspector.padding(.horizontal, 24).padding(.bottom, 20)
+          Spacer(minLength: 16)
+          DeviceView(model: model).padding(.horizontal, 36)
+          inspector.padding(.horizontal, 48).padding(.top, 22)
+          Spacer(minLength: 16)
         }
         .background(canvasColor)
         Rectangle().fill(hairline).frame(width: 1)
@@ -148,8 +149,6 @@ struct SettingsView: View {
       chip(L("기기", "Device"), "Loupedeck+", model.deviceStatus)
       chip(L("앱", "Application"), "Lightroom CC", model.lightroomStatus)
       Spacer()
-      PillPicker(selection: $model.language, options: [("system", L("자동", "Auto")), ("ko", "한국어"), ("en", "English")])
-        .help(L("앱 언어", "App language"))
     }
     .padding(.horizontal, 16).frame(height: 50)
   }
@@ -172,12 +171,8 @@ struct SettingsView: View {
     if let c = model.control {
       VStack(alignment: .leading, spacing: 10) {
         HStack(alignment: .firstTextBaseline) {
-          Text(c.name).font(.app(16, .semibold))
-          Text(c.isDial ? L("다이얼 · 돌리기와 누르기", "Dial · turn and press") : L("버튼", "Button"))
-            .font(.app(11.5)).foregroundStyle(.secondary)
+          Text(c.name.replacingOccurrences(of: " 다이얼", with: "").replacingOccurrences(of: " dial", with: "").replacingOccurrences(of: " 버튼", with: "").replacingOccurrences(of: " button", with: "")).font(.app(13, .semibold))
           Spacer()
-          Text(L("오른쪽에서 기능을 클릭하거나 컨트롤 위로 끌어다 놓으세요", "Click an action on the right, or drag it onto a control"))
-            .font(.app(11.5)).foregroundStyle(.tertiary)
         }
         HStack(spacing: 28) {
           if c.isDial { slot(.turn, L("돌리기", "Turn"), "arrow.left.and.right", c.id) }
@@ -199,10 +194,9 @@ struct SettingsView: View {
     let isDial = Catalog.control(id)?.isDial == true
     let clearable = slot == .turn ? !v.isEmpty : (v != "same" && v != (isDial ? "reset" : ""))
     return HStack(spacing: 10) {
-      Image(systemName: icon).font(.app(13)).foregroundStyle(active ? accent : .secondary).frame(width: 18)
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.app(11, active ? .semibold : .regular)).foregroundStyle(active ? accent : .secondary)
-        Text(model.describe(v)).font(.app(13, .medium)).lineLimit(1)
+        Text(model.describe(v)).font(.app(12.5, .medium)).lineLimit(1)
       }
       Spacer(minLength: 4)
       if clearable {
@@ -239,6 +233,9 @@ struct SettingsView: View {
                       range: 1...20, suffix: "×")
       }
       Spacer()
+      PillPicker(selection: Binding(get: { isKorean ? "ko" : "en" }, set: { model.language = $0 }),
+                 options: [("ko", "한국어"), ("en", "English")])
+      Rectangle().fill(hairline).frame(width: 1, height: 16)
       Text(model.status).font(.app(11.5)).foregroundStyle(.secondary)
       FlatButton(title: L("기본 배치로", "Restore defaults")) { model.restoreDefaults() }
       FlatButton(title: L("저장", "Save"), primary: true, enabled: model.dirty) { model.save() }
@@ -251,19 +248,17 @@ struct SettingsView: View {
 // MARK: - Controls drawn in the app's own style (no stock macOS widgets)
 
 private let fieldColor = Color.white.opacity(0.07)
-private let accent = Color(red: 0.36, green: 0.52, blue: 1.0)
+private let accent = Color(white: 0.92)
 
 struct PillPicker: View {
   @Binding var selection: String
   let options: [(String, String)]
   var body: some View {
-    HStack(spacing: 16) {
+    HStack(spacing: 10) {
       ForEach(options, id: \.0) { o in
         let on = selection == o.0
-        Text(o.1).font(.app(12.5, on ? .semibold : .regular))
-          .foregroundStyle(on ? Color.white : Color.white.opacity(0.45))
-          .padding(.vertical, 6)
-          .overlay(alignment: .bottom) { Rectangle().fill(on ? accent : Color.clear).frame(height: 2) }
+        Text(o.1).font(.app(11.5, on ? .semibold : .regular))
+          .foregroundStyle(on ? Color.white.opacity(0.9) : Color.white.opacity(0.4))
           .contentShape(Rectangle())
           .onTapGesture { selection = o.0 }
       }
@@ -277,13 +272,13 @@ struct SwitchToggle: View {
   var body: some View {
     HStack(spacing: 9) {
       ZStack(alignment: isOn ? .trailing : .leading) {
-        Capsule().fill(isOn ? accent : Color.white.opacity(0.16)).frame(width: 34, height: 20)
-        Circle().fill(Color.white).frame(width: 16, height: 16).padding(2).shadow(color: .black.opacity(0.3), radius: 1, y: 1)
+        Capsule().fill(isOn ? Color(white: 0.78) : Color(white: 0.26)).frame(width: 30, height: 18)
+        Circle().fill(isOn ? Color(white: 0.1) : Color(white: 0.6)).frame(width: 14, height: 14).padding(2)
       }
-      Text(title).font(.app(12.5))
+      Text(title).font(.app(12)).foregroundStyle(Color.white.opacity(0.8))
     }
     .contentShape(Rectangle())
-    .onTapGesture { withAnimation(.easeOut(duration: 0.12)) { isOn.toggle() } }
+    .onTapGesture { withAnimation(.easeOut(duration: 0.1)) { isOn.toggle() } }
   }
 }
 
@@ -315,10 +310,10 @@ struct FlatButton: View {
   let action: () -> Void
   var body: some View {
     Button(action: action) {
-      Text(title).font(.app(12.5, .semibold))
-        .foregroundStyle(enabled ? (primary ? Color.white : Color.white.opacity(0.75)) : Color.white.opacity(0.3))
-        .padding(.horizontal, 16).frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 6).fill(primary && enabled ? accent : Color.clear))
+      Text(title).font(.app(12, primary ? .semibold : .regular))
+        .foregroundStyle(primary ? Color.black.opacity(enabled ? 0.9 : 0.45) : Color.white.opacity(enabled ? 0.7 : 0.3))
+        .padding(.horizontal, primary ? 18 : 6).frame(height: 26)
+        .background(RoundedRectangle(cornerRadius: 3).fill(primary ? Color(white: enabled ? 0.86 : 0.4) : Color.clear))
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain).disabled(!enabled)
@@ -379,7 +374,6 @@ struct LibraryView: View {
   var body: some View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
-        Text(tabInfo(ui.tab).1).font(.app(13, .semibold)).padding(.horizontal, 14).padding(.top, 12)
         HStack(spacing: 6) {
           Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
           TextField(L("기능 검색", "Search actions"), text: $ui.q).textFieldStyle(.plain)
@@ -387,7 +381,7 @@ struct LibraryView: View {
         }
         .padding(.vertical, 8)
         .overlay(alignment: .bottom) { Rectangle().fill(hairline).frame(height: 1) }
-        .padding(.horizontal, 14).padding(.vertical, 6)
+        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6)
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 1) {
             ForEach(folders, id: \.id) { folder in folderView(folder) }
@@ -420,12 +414,11 @@ struct LibraryView: View {
       HStack(spacing: 7) {
         Image(systemName: "chevron.right").font(.app(9, .bold)).rotationEffect(.degrees(isOpen ? 90 : 0))
           .foregroundStyle(.tertiary).frame(width: 10)
-        Image(systemName: f.icon).font(.app(12)).foregroundStyle(.secondary).frame(width: 16)
-        Text(f.title).font(.app(12.5, .semibold))
+        Text(f.title).font(.app(11.5, .semibold)).foregroundStyle(.secondary)
         Spacer()
         Text("\(f.entries.count)").font(.app(11)).foregroundStyle(.tertiary).monospacedDigit()
       }
-      .padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
+      .padding(.horizontal, 8).frame(height: 26).contentShape(Rectangle())
     }.buttonStyle(.plain)
     if isOpen {
       if f.id == "presets" && model.presets.isEmpty {
@@ -436,7 +429,7 @@ struct LibraryView: View {
             .onSubmit { if !ui.preset.isEmpty { model.assign("preset:" + ui.preset); ui.preset = "" } }
           Text(L("Lightroom이 연결되면 프리셋 목록이 여기에 나옵니다.", "Your presets appear here once Lightroom is connected."))
             .font(.app(11.5)).foregroundStyle(.secondary)
-        }.padding(.leading, 33).padding(.trailing, 8).padding(.vertical, 4)
+        }.padding(.leading, 25).padding(.trailing, 8).padding(.vertical, 4)
       }
       ForEach(f.entries, id: \.self) { e in row(e) }
     }
@@ -446,11 +439,11 @@ struct LibraryView: View {
     let current = model.selected.map { model.value(e.value.hasPrefix("param:") ? .turn : model.activeSlot, of: $0) } == e.value
     let usable = !e.value.hasPrefix("param:") || model.control?.isDial == true
     return HStack {
-      Text(e.name).font(.app(12.5, current ? .semibold : .regular)).foregroundStyle(current ? AnyShapeStyle(accent) : usable ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)).lineLimit(1)
+      Text(e.name).font(.app(11.5, current ? .semibold : .regular)).foregroundStyle(current ? AnyShapeStyle(accent) : usable ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)).lineLimit(1)
       Spacer()
       if current { Image(systemName: "checkmark").font(.app(11, .bold)).foregroundStyle(accent) }
     }
-    .padding(.leading, 33).padding(.trailing, 10).frame(height: 26)
+    .padding(.leading, 25).padding(.trailing, 10).frame(height: 23)
     .contentShape(Rectangle())
     .onTapGesture { if usable { model.assign(e.value) } }
     .onDrag { NSItemProvider(object: e.value as NSString) }

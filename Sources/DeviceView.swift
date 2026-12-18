@@ -50,14 +50,8 @@ struct DeviceLayout {
   }
 }
 
-// Flat illustration: one tone per material, no gloss, no outlines except the selection ring.
-private let bodyTone = Color(white: 0.155)
-private let keyTone = Color(white: 0.215)
-private let knobTone = Color(white: 0.235)
-private let slotTone = Color(white: 0.07)
-private let labelTone = Color.white.opacity(0.5)
-private let keyText = Color.white.opacity(0.82)
-private let selectTone = Color(red: 0.36, green: 0.52, blue: 1.0)
+private let ink = Color.white.opacity(0.88)
+private let faint = Color.white.opacity(0.55)
 
 struct DeviceView: View {
   @ObservedObject var model: SettingsModel
@@ -67,8 +61,10 @@ struct DeviceView: View {
       let s = min(geo.size.width / DeviceLayout.size.width, geo.size.height / DeviceLayout.size.height)
       let ox = (geo.size.width - DeviceLayout.size.width * s) / 2, oy = (geo.size.height - DeviceLayout.size.height * s) / 2
       ZStack(alignment: .topLeading) {
-        RoundedRectangle(cornerRadius: 22 * s, style: .continuous)
-          .fill(bodyTone)
+        RoundedRectangle(cornerRadius: 24 * s)
+          .fill(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.13)], startPoint: .top, endPoint: .bottom))
+          .overlay(RoundedRectangle(cornerRadius: 24 * s).stroke(Color(white: 0.32), lineWidth: 1))
+          .shadow(color: .black.opacity(0.35), radius: 8 * s, y: 4 * s)
           .frame(width: DeviceLayout.size.width * s, height: DeviceLayout.size.height * s)
           .offset(x: ox, y: oy)
         ForEach(DeviceLayout.parts(page: model.wheelPage, colorKeys: model.colorKeys)) { part in
@@ -94,61 +90,59 @@ struct DeviceView: View {
     [DeviceLayout.hueKey: 0, DeviceLayout.satKey: 1, DeviceLayout.lumKey: 2, DeviceLayout.bwKey: 3][id] == model.wheelPage
   }
 
-  /// Selection ring drawn just outside the shape.
-  func ring<S: InsettableShape>(_ shape: S, _ on: Bool, _ s: CGFloat) -> some View {
-    shape.inset(by: -2.2 * s).stroke(on ? selectTone : Color.clear, lineWidth: 1.6 * s)
-  }
-
   @ViewBuilder func control(_ part: DeviceLayout.Part, _ s: CGFloat) -> some View {
-    let on = model.selected == part.id
-    let label = Font.app(6.4 * s, .medium)
+    let selected = model.selected == part.id
+    let ring = selected ? Color.white : Color(white: 0.36)
+    let width: CGFloat = selected ? 2.4 : 1
+    let label = Font.app(7 * s, .medium)
     Group {
       switch part.shape {
       case .key(let w):
-        let shape = RoundedRectangle(cornerRadius: 3.5 * s, style: .continuous)
-        shape.fill(keyTone)
-          .frame(width: w * s, height: 22 * s)
-          .overlay(Text(part.label).font(label).foregroundStyle(isLit(part.id) ? Color.white : keyText)
-                    .multilineTextAlignment(.center).lineSpacing(-2 * s))
-          .overlay(alignment: .top) {
-            if isLit(part.id) { Capsule().fill(Color.white.opacity(0.9)).frame(width: 8 * s, height: 1.4 * s).offset(y: 2.5 * s) }
+        RoundedRectangle(cornerRadius: 4 * s)
+          .fill(LinearGradient(colors: [Color(white: 0.11), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
+          .overlay(RoundedRectangle(cornerRadius: 4 * s).stroke(ring, lineWidth: width))
+          .frame(width: w * s, height: 24 * s)
+          .overlay(Text(part.label).font(label).foregroundStyle(ink).multilineTextAlignment(.center).lineSpacing(-2 * s))
+          .overlay(alignment: .topTrailing) {
+            if isLit(part.id) { Circle().fill(Color.white).frame(width: 3 * s).offset(x: 6 * s, y: 3 * s) }
           }
-          .overlay(ring(shape, on, s))
       case .colorKey(let c, let n):
-        let shape = RoundedRectangle(cornerRadius: 3.5 * s, style: .continuous)
-        shape.fill(keyTone)
-          .frame(width: 34 * s, height: 22 * s)
-          .overlay(VStack(spacing: 2.5 * s) {
-            HStack(spacing: 1.5 * s) { ForEach(0..<n, id: \.self) { _ in Capsule().fill(c).frame(width: 3.2 * s, height: 1.2 * s) } }
-            Text(part.label).font(label).foregroundStyle(c.opacity(0.95))
+        RoundedRectangle(cornerRadius: 4 * s)
+          .fill(LinearGradient(colors: [Color(white: 0.11), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
+          .overlay(RoundedRectangle(cornerRadius: 4 * s).stroke(ring, lineWidth: width))
+          .frame(width: 34 * s, height: 24 * s)
+          .overlay(VStack(spacing: 3 * s) {
+            HStack(spacing: 1.5 * s) { ForEach(0..<n, id: \.self) { _ in Capsule().fill(c).frame(width: 3.5 * s, height: 1.3 * s) } }
+            Text(part.label).font(label).foregroundStyle(c)
           })
-          .overlay(ring(shape, on, s))
       case .dial(let r):
-        knob(r * s, s)
-          .overlay(ring(Circle(), on, s))
-          .overlay(alignment: .bottom) {
-            Text(part.label).font(label).foregroundStyle(labelTone).fixedSize().offset(y: 10.5 * s)
-          }
+        knob(r * s, ring, width).overlay(alignment: .bottom) {
+          Text(part.label).font(label).foregroundStyle(faint).fixedSize().offset(y: 11 * s)
+        }
       case .bigDial:
-        knob(30 * s, s, big: true)
-          .overlay(ring(Circle(), on, s))
-          .overlay(alignment: .bottom) { Text(part.label).font(label).foregroundStyle(labelTone).fixedSize().offset(y: 12 * s) }
+        ZStack {
+          Circle().fill(RadialGradient(colors: [Color(white: 0.35), Color(white: 0.12)], center: .topLeading, startRadius: 0, endRadius: 60 * s))
+          Circle().stroke(Color.black.opacity(0.6), style: StrokeStyle(lineWidth: 3 * s, dash: [0.8 * s, 1.2 * s])).padding(2 * s)
+          ForEach(1..<5) { i in Circle().stroke(Color.white.opacity(0.06), lineWidth: 0.6).padding(CGFloat(i) * 5 * s) }
+          Circle().stroke(ring, lineWidth: width)
+        }
+        .frame(width: 60 * s, height: 60 * s)
+        .overlay(alignment: .bottom) { Text(part.label).font(label).foregroundStyle(faint).fixedSize().offset(y: 13 * s) }
       case .dot:
-        Circle().fill(keyTone).frame(width: 14 * s, height: 14 * s)
-          .overlay(Text(part.label).font(Font.app(5.6 * s, .semibold)).foregroundStyle(keyText))
-          .overlay(ring(Circle(), on, s))
+        Circle().fill(Color(white: 0.09)).overlay(Circle().stroke(ring, lineWidth: width))
+          .frame(width: 15 * s, height: 15 * s)
+          .overlay(Text(part.label).font(.app(5.8 * s, .medium)).foregroundStyle(ink))
       case .wheel(let led):
-        let shape = RoundedRectangle(cornerRadius: 3 * s, style: .continuous)
         VStack(spacing: 5 * s) {
-          shape.fill(slotTone)
-            .frame(width: 14 * s, height: 48 * s)
-            .overlay(
-              RoundedRectangle(cornerRadius: 2 * s, style: .continuous).fill(knobTone)
-                .frame(width: 9 * s, height: 30 * s)
-                .overlay(VStack(spacing: 2.2 * s) { ForEach(0..<6, id: \.self) { _ in Rectangle().fill(Color.black.opacity(0.28)).frame(height: 0.6 * s) } }.padding(.horizontal, 1.5 * s))
-            )
-            .overlay(ring(shape, on, s))
-          Circle().fill(led.opacity(0.9)).frame(width: 3 * s, height: 3 * s)
+          ZStack {
+            RoundedRectangle(cornerRadius: 3 * s).fill(Color.black)
+            RoundedRectangle(cornerRadius: 2.5 * s)
+              .fill(LinearGradient(colors: [Color(white: 0.12), Color(white: 0.3), Color(white: 0.12)], startPoint: .leading, endPoint: .trailing))
+              .frame(width: 11 * s, height: 22 * s)
+              .overlay(VStack(spacing: 1.6 * s) { ForEach(0..<7, id: \.self) { _ in Rectangle().fill(Color.black.opacity(0.5)).frame(height: 0.7 * s) } }.padding(.horizontal, 1.5 * s))
+            RoundedRectangle(cornerRadius: 3 * s).stroke(ring, lineWidth: width)
+          }.frame(width: 15 * s, height: 50 * s)
+          Circle().fill(led).frame(width: 3.5 * s, height: 3.5 * s).shadow(color: led, radius: 2 * s)
         }.offset(y: 4 * s)
       }
     }
@@ -161,7 +155,7 @@ struct DeviceView: View {
       }
       return true
     }
-    .help(part.id < 0 ? L("기기에서 컬러 휠 페이지를 바꾸는 키입니다. 눌러서 그 페이지를 보세요.", "Switches the color-wheel page on the device. Click to show that page.")
+    .help(part.id < 0 ? L("기기에서 컬러 휠 페이지를 바꾸는 키예요. 눌러서 다른 페이지를 보세요.", "Switches the color-wheel page on the device. Click to show that page.")
                        : summary(part.id))
   }
 
@@ -174,14 +168,13 @@ struct DeviceView: View {
     return lines.joined(separator: "\n")
   }
 
-  /// A flat knob: solid cap with a single position mark.
-  func knob(_ r: CGFloat, _ s: CGFloat, big: Bool = false) -> some View {
+  func knob(_ r: CGFloat, _ ring: Color, _ width: CGFloat) -> some View {
     ZStack {
-      Circle().fill(knobTone)
-      if big { Circle().fill(Color(white: 0.2)).padding(r * 0.28) }
-      Capsule().fill(Color.white.opacity(0.55))
-        .frame(width: max(1, (big ? 1.6 : 1.3) * s), height: r * (big ? 0.22 : 0.42))
-        .offset(y: -r * (big ? 0.8 : 0.6))
+      Circle().fill(Color(white: 0.08))
+      Circle().stroke(Color(white: 0.27), style: StrokeStyle(lineWidth: r * 0.28, dash: [0.9, 1.3])).padding(r * 0.14)
+      Circle().fill(RadialGradient(colors: [Color(white: 0.24), Color(white: 0.1)], center: .topLeading, startRadius: 0, endRadius: r * 1.4))
+        .padding(r * 0.3)
+      Circle().stroke(ring, lineWidth: width)
     }.frame(width: r * 2, height: r * 2)
   }
 }
