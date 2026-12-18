@@ -151,13 +151,18 @@ struct SettingsView: View {
       Rectangle().fill(hairline).frame(height: 1)
       HStack(spacing: 0) {
         VStack(spacing: 0) {
-          DeviceView(model: model).padding(.horizontal, 28).padding(.top, 26).layoutPriority(1)
-          inspector.padding(.horizontal, 28).padding(.top, 24)
-          overview.padding(.horizontal, 28).padding(.top, 18)
+          Spacer(minLength: 20)
+          DeviceView(model: model).padding(.horizontal, 32)
+          Spacer(minLength: 20)
         }
         .background(Color(white: 0.105))
         Rectangle().fill(hairline).frame(width: 1)
-        LibraryView(model: model).frame(width: 322).background(panelColor)
+        VStack(spacing: 0) {
+          inspector.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 14)
+          Rectangle().fill(hairline).frame(height: 1)
+          LibraryView(model: model)
+        }
+        .frame(width: 340).background(panelColor)
       }
       Rectangle().fill(hairline).frame(height: 1)
       footer
@@ -201,15 +206,12 @@ struct SettingsView: View {
           Text(Self.shortName(c)).font(.app(13, .semibold))
           Spacer()
         }
-        HStack(spacing: 8) {
+        VStack(spacing: 6) {
           if c.isDial { slot(.turn, L("돌리기", "Turn"), "arrow.left.and.right", c.id) }
           slot(.press, L("누르기", "Press"), "hand.tap", c.id)
           if !c.isDial { slot(.fnPress, L("Fn 누른 채 누르기", "Fn + Press"), "fn", c.id) }
         }
-        Text(slotHint(c)).font(.app(11)).foregroundStyle(Color.white.opacity(0.4))
       }
-      .padding(.top, 14)
-      .overlay(alignment: .top) { Rectangle().fill(hairline).frame(height: 1) }
     } else {
       Text(L("그림에서 컨트롤을 클릭하세요. 기기에서 직접 눌러도 됩니다.", "Click a control in the picture, or press it on the device."))
         .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 96)
