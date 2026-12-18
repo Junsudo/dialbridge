@@ -125,13 +125,13 @@ struct SettingsView: View {
       HStack(spacing: 0) {
         VStack(spacing: 0) {
           Spacer(minLength: 16)
-          DeviceView(model: model).padding(.horizontal, 36)
-          inspector.padding(.horizontal, 48).padding(.top, 22)
+          DeviceView(model: model).padding(.horizontal, 28)
+          inspector.padding(.horizontal, 28).padding(.top, 26)
           Spacer(minLength: 16)
         }
-        .background(RadialGradient(colors: [Color(white: 0.115), canvasColor], center: .center, startRadius: 40, endRadius: 760))
+        .background(Color(white: 0.105))
         Rectangle().fill(hairline).frame(width: 1)
-        LibraryView(model: model).frame(width: 330).background(panelColor)
+        LibraryView(model: model).frame(width: 310).background(panelColor)
       }
       Rectangle().fill(hairline).frame(height: 1)
       footer
@@ -472,7 +472,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
       w.contentViewController = NSHostingController(rootView: SettingsView(model: m))   // rebuild text in the new language
       self.onLanguage()
     }
-    let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 780),
+    let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 780),
                      styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
     w.title = L("DialBridge 설정", "DialBridge Settings")
     w.isReleasedWhenClosed = false

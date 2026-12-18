@@ -1,57 +1,96 @@
 import SwiftUI
 
-/// A schematic of the Loupedeck+ face, drawn from simple shapes (no vendor artwork or logo).
-/// Coordinates are in a 660 × 260 design space and scale to the view. Labels are the ones printed on the device.
+/// The Loupedeck+ face, drawn from shapes (no vendor artwork or logo).
+/// Coordinates are control centres in a 660 × 256 design space measured from the hardware; legends are the printed ones.
 struct DeviceLayout {
-  enum Shape { case dial(CGFloat), bigDial, key(CGFloat), dot, wheel(Color), colorKey(Color, Int) }
+  enum Shape { case knob, bigDial, key, round, wheel(Color), colorKey(Color, Int) }
   struct Part: Identifiable { let id: Int; let label: String; let x: CGFloat; let y: CGFloat; let shape: Shape }
 
-  static let size = CGSize(width: 660, height: 260)
-  static let ledColors: [Color] = [.red, .orange, .yellow, .green, Color(red: 0.3, green: 0.85, blue: 0.95), .blue,
-                                   Color(red: 0.65, green: 0.4, blue: 1), Color(red: 1, green: 0.3, blue: 0.8)]
-  static let keyColors: [Color] = [.red, .yellow, .green, Color(red: 0.3, green: 0.6, blue: 1), Color(red: 0.65, green: 0.4, blue: 1)]
+  static let size = CGSize(width: 660, height: 256)
+  static let keySize = CGSize(width: 32.6, height: 22)
+  static let ledColors: [Color] = [Color(red: 0.95, green: 0.2, blue: 0.2), Color(red: 1, green: 0.55, blue: 0.1), Color(red: 0.98, green: 0.85, blue: 0.2),
+                                   Color(red: 0.25, green: 0.85, blue: 0.3), Color(red: 0.3, green: 0.85, blue: 0.95), Color(red: 0.2, green: 0.5, blue: 1),
+                                   Color(red: 0.6, green: 0.45, blue: 1), Color(red: 1, green: 0.3, blue: 0.8)]
+  static let barColors: [Color] = [Color(red: 0.9, green: 0.2, blue: 0.2), Color(red: 0.95, green: 0.85, blue: 0.2), Color(red: 0.3, green: 0.8, blue: 0.3),
+                                   Color(red: 0.25, green: 0.55, blue: 1), Color(red: 0.6, green: 0.45, blue: 1)]
+  static let cols: [CGFloat] = [40.7, 79.1, 116.9, 155.3, 193.6]
+  static let right: [CGFloat] = [543.1, 581.5, 619.9]
+  static func wheelX(_ i: Int) -> CGFloat { 236.7 + 35.0 * CGFloat(i) }
 
   // Mode keys that only switch what the wheels / five keys do on the device itself.
   static let hueKey = -1, satKey = -2, lumKey = -3, bwKey = -4, customKey = -5
+  /// Mode LEDs: (x, y, wheel page that lights it; -1 = never).
+  static let modeLEDs: [(CGFloat, CGFloat, Int)] = [(91.9, 34.9, -1), (218.6, 34.9, 0), (218.6, 63.4, 1), (218.6, 91.9, 2)]
 
   static func parts(page: Int, colorKeys: Bool) -> [Part] {
     var p: [Part] = []
-    func key(_ id: Int, _ l: String, _ x: CGFloat, _ y: CGFloat, w: CGFloat = 34) { p.append(Part(id: id, label: l, x: x, y: y, shape: .key(w))) }
-    func dial(_ id: Int, _ l: String, _ x: CGFloat, _ y: CGFloat, r: CGFloat = 15) { p.append(Part(id: id, label: l, x: x, y: y, shape: .dial(r))) }
-    func dot(_ id: Int, _ l: String, _ x: CGFloat, _ y: CGFloat) { p.append(Part(id: id, label: l, x: x, y: y, shape: .dot)) }
+    func key(_ id: Int, _ l: String, _ x: CGFloat, _ y: CGFloat) { p.append(Part(id: id, label: l, x: x, y: y, shape: .key)) }
+    func knob(_ id: Int, _ l: String, _ x: CGFloat, _ y: CGFloat) { p.append(Part(id: id, label: l, x: x, y: y, shape: .knob)) }
+    func round(_ id: Int, _ l: String, _ x: CGFloat, _ y: CGFloat) { p.append(Part(id: id, label: l, x: x, y: y, shape: .round)) }
 
-    key(95, "Undo", 42, 34); key(96, "Redo", 42, 63)
-    dot(114, "L1", 42, 93); dot(115, "L2", 42, 116); dot(116, "L3", 42, 139)
-    p.append(Part(id: 48, label: "Control Dial", x: 120, y: 110, shape: .bigDial))
-    key(65, "– – / Col", 42, 166)
+    key(95, "Undo", cols[0], 34.9); key(96, "Redo", cols[0], 63.4)
+    round(114, "L1", cols[0], 90.1); round(115, "L2", cols[0], 114.0); round(116, "L3", cols[0], 138.4)
+    key(65, "– –|Col", cols[0], 165.1)
     for (i, name) in ["Shift", "Ctrl", "⌘", "Alt", "Tab"].enumerated() {
-      p.append(Part(id: (colorKeys ? 71 : 66) + i, label: name, x: 42 + CGFloat(i) * 38, y: 193, shape: .colorKey(keyColors[i], i + 1)))
+      p.append(Part(id: (colorKeys ? 71 : 66) + i, label: name, x: cols[i], y: 193.1, shape: .colorKey(barColors[i], i + 1)))
     }
-    key(92, "Copy", 42, 222); key(93, "Paste", 80, 222); dot(110, "Fn", 118, 222)
-    key(49, "C1", 156, 222); key(50, "C2", 194, 222)
-    key(customKey, "Custom\nMode", 112, 34, w: 36); key(bwKey, "Clr/BW", 154, 34, w: 36)
-    key(hueKey, "Hue", 198, 34, w: 32); key(satKey, "Sat", 198, 63, w: 32); key(lumKey, "Lum", 198, 92, w: 32)
-    dial(41, "D1", 192, 140, r: 12)
-    dial(46, "Contrast", 252, 160); dial(45, "Clarity", 312, 160); dial(33, "Exposure", 282, 216)
+    key(92, "Copy", cols[0], 221.6); key(93, "Paste", cols[1], 221.6); round(110, "Fn", cols[2], 221.6)
+    key(49, "C1", cols[3], 221.6); key(50, "C2", cols[4], 221.6)
+    key(customKey, "Custom\nMode", cols[2], 34.9); key(bwKey, "Clr|BW", cols[3], 34.9)
+    key(hueKey, "Hue", cols[4], 34.9); key(satKey, "Sat", cols[4], 63.4); key(lumKey, "Lum", cols[4], 91.9)
+    p.append(Part(id: 48, label: "Control Dial", x: 117.5, y: 114.6, shape: .bigDial))
+    knob(41, "D1", cols[4], 142.5)
     for i in 0..<8 {
-      let x = 238 + CGFloat(i) * 34.6
-      dot(80 + i, "P\(i + 1)", x, 27)
-      p.append(Part(id: 1 + page * 8 + i, label: "", x: x, y: 72, shape: .wheel(ledColors[i])))
+      round(80 + i, "P\(i + 1)", wheelX(i), 30.2)
+      p.append(Part(id: 1 + page * 8 + i, label: "", x: wheelX(i), y: 75.6, shape: .wheel(ledColors[i])))
     }
-    dot(51, "C3", 342, 130); dot(52, "C4", 376, 130)
-    dial(44, "Shadows", 403, 160); dial(40, "Highlights", 462, 160)
-    dial(34, "Blacks", 372, 216); dial(35, "Whites", 432, 216); dial(42, "D2", 491, 216, r: 12)
-    key(102, "Before\nAfter", 543, 34); key(97, "Screen\nMode", 580, 34); key(88, "Export", 617, 34)
-    dial(38, "Temperature", 555, 84); dial(39, "Tint", 613, 84)
-    dial(37, "Vibrance", 522, 140); dial(36, "Saturation", 581, 140)
-    dot(53, "C5", 543, 190); key(76, "⌃", 580, 190); dot(54, "C6", 617, 190)
-    key(78, "‹", 543, 220); key(77, "⌄", 580, 220); key(79, "›", 617, 220)
+    round(51, "C3", 341.9, 131.4); round(52, "C4", 376.8, 131.4)
+    knob(46, "Contrast", 254.7, 162.2); knob(45, "Clarity", 314.0, 162.2); knob(44, "Shadows", 404.7, 162.2); knob(40, "Highlights", 464.6, 162.2)
+    knob(33, "Exposure", 283.8, 221.6); knob(34, "Blacks", 375.1, 221.6); knob(35, "Whites", 435.0, 221.6); knob(42, "D2", 494.9, 221.6)
+    key(102, "Before\nAfter", right[0], 34.9); key(97, "Screen\nMode", right[1], 34.9); key(88, "Export", right[2], 34.9)
+    knob(38, "Temperature", 554.7, 83.2); knob(39, "Tint", 614.6, 83.2)
+    knob(37, "Vibrance", 524.5, 142.5); knob(36, "Saturation", 584.4, 142.5)
+    round(53, "C5", right[0], 193.1); key(76, "^", right[1], 193.1); round(54, "C6", right[2], 193.1)
+    key(78, "<", right[0], 221.6); key(77, "v", right[1], 221.6); key(79, ">", right[2], 221.6)
     return p
   }
 }
 
-private let ink = Color.white.opacity(0.88)
-private let faint = Color.white.opacity(0.55)
+private func gray(_ w: Double) -> Color { Color(white: w) }
+private let legend = Color.white.opacity(0.9)
+private let modifierInk = Color(red: 0.24, green: 0.78, blue: 0.94)
+
+/// A circle with a finely scalloped edge, for knob grips.
+private struct Scalloped: Shape {
+  var bumps = 22
+  func path(in rect: CGRect) -> Path {
+    var p = Path()
+    let c = CGPoint(x: rect.midX, y: rect.midY), r = min(rect.width, rect.height) / 2
+    let steps = bumps * 10
+    for i in 0...steps {
+      let a = CGFloat(i) / CGFloat(steps) * 2 * .pi
+      let rr = r * (0.95 + 0.05 * cos(a * CGFloat(bumps)))
+      let pt = CGPoint(x: c.x + cos(a) * rr, y: c.y + sin(a) * rr)
+      if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+    }
+    p.closeSubpath()
+    return p
+  }
+}
+
+private struct Chevron: Shape {
+  let direction: Character
+  func path(in r: CGRect) -> Path {
+    var p = Path()
+    switch direction {
+    case "^": p.move(to: CGPoint(x: r.minX, y: r.maxY)); p.addLine(to: CGPoint(x: r.midX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+    case "v": p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.midX, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+    case "<": p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+    default: p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+    }
+    return p
+  }
+}
 
 struct DeviceView: View {
   @ObservedObject var model: SettingsModel
@@ -59,14 +98,21 @@ struct DeviceView: View {
   var body: some View {
     GeometryReader { geo in
       let s = min(geo.size.width / DeviceLayout.size.width, geo.size.height / DeviceLayout.size.height)
-      let ox = (geo.size.width - DeviceLayout.size.width * s) / 2, oy = (geo.size.height - DeviceLayout.size.height * s) / 2
+      let w = DeviceLayout.size.width * s, h = DeviceLayout.size.height * s
+      let ox = (geo.size.width - w) / 2, oy = (geo.size.height - h) / 2
       ZStack(alignment: .topLeading) {
-        RoundedRectangle(cornerRadius: 24 * s)
-          .fill(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.13)], startPoint: .top, endPoint: .bottom))
-          .overlay(RoundedRectangle(cornerRadius: 24 * s).stroke(Color(white: 0.32), lineWidth: 1))
-          .shadow(color: .black.opacity(0.35), radius: 8 * s, y: 4 * s)
-          .frame(width: DeviceLayout.size.width * s, height: DeviceLayout.size.height * s)
-          .offset(x: ox, y: oy)
+        chassis(s).frame(width: w, height: h).offset(x: ox, y: oy)
+        ForEach(0..<8, id: \.self) { i in
+          let c = DeviceLayout.ledColors[i]
+          Circle().fill(c).frame(width: 2.8 * s, height: 2.8 * s).shadow(color: c.opacity(0.7), radius: 1.6 * s)
+            .position(x: ox + DeviceLayout.wheelX(i) * s, y: oy + 111.6 * s)
+        }
+        ForEach(0..<DeviceLayout.modeLEDs.count, id: \.self) { i in
+          let led = DeviceLayout.modeLEDs[i], lit = led.2 == model.wheelPage
+          Circle().fill(lit ? Color.white : gray(0.36)).frame(width: 2.6 * s, height: 2.6 * s)
+            .shadow(color: lit ? Color.white.opacity(0.7) : .clear, radius: 1.5 * s)
+            .position(x: ox + led.0 * s, y: oy + led.1 * s)
+        }
         ForEach(DeviceLayout.parts(page: model.wheelPage, colorKeys: model.colorKeys)) { part in
           control(part, s).position(x: ox + part.x * s, y: oy + part.y * s)
         }
@@ -75,76 +121,114 @@ struct DeviceView: View {
     .aspectRatio(DeviceLayout.size.width / DeviceLayout.size.height, contentMode: .fit)
   }
 
+  /// Matte body: a darker side wall peeking out below, a soft top bevel, and a drop shadow.
+  func chassis(_ s: CGFloat) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 24 * s, style: .continuous)
+    return ZStack {
+      shape.fill(gray(0.07)).offset(y: 3 * s).shadow(color: .black.opacity(0.55), radius: 16 * s, y: 9 * s)
+      shape.fill(LinearGradient(colors: [gray(0.205), gray(0.16)], startPoint: .top, endPoint: .bottom))
+      shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.13), .clear], startPoint: .top, endPoint: .center), lineWidth: 1)
+    }
+  }
+
   func tap(_ part: DeviceLayout.Part) {
     switch part.id {
     case DeviceLayout.hueKey: model.wheelPage = 0
     case DeviceLayout.satKey: model.wheelPage = 1
     case DeviceLayout.lumKey: model.wheelPage = 2
     case DeviceLayout.bwKey: model.wheelPage = 3
+    case DeviceLayout.customKey: break
     case 65: model.colorKeys.toggle(); model.select(65)
     default: model.select(part.id)
     }
   }
 
-  func isLit(_ id: Int) -> Bool {
-    [DeviceLayout.hueKey: 0, DeviceLayout.satKey: 1, DeviceLayout.lumKey: 2, DeviceLayout.bwKey: 3][id] == model.wheelPage
+  /// The one outline in the drawing: a ring just outside the selected control.
+  func ring<S: InsettableShape>(_ shape: S, _ on: Bool, _ s: CGFloat) -> some View {
+    shape.inset(by: -2 * s).stroke(on ? Color.white : Color.clear, lineWidth: 1.5 * s)
+  }
+
+  /// A key: a lighter bevel rim around a dark cap, like the moulded keys on the hardware.
+  func keyCap(_ s: CGFloat) -> some View {
+    let size = DeviceLayout.keySize
+    return ZStack {
+      RoundedRectangle(cornerRadius: 3.6 * s, style: .continuous)
+        .fill(LinearGradient(colors: [gray(0.34), gray(0.2)], startPoint: .top, endPoint: .bottom))
+      RoundedRectangle(cornerRadius: 2.6 * s, style: .continuous)
+        .fill(LinearGradient(colors: [gray(0.115), gray(0.085)], startPoint: .top, endPoint: .bottom))
+        .padding(1.3 * s)
+    }
+    .frame(width: size.width * s, height: size.height * s)
+    .shadow(color: .black.opacity(0.35), radius: 1 * s, y: 1 * s)
+  }
+
+  @ViewBuilder func keyLegend(_ label: String, _ s: CGFloat) -> some View {
+    let font = Font.app(6.9 * s, .regular)
+    if label.count == 1, let ch = label.first, "^v<>".contains(ch) {
+      let vertical = ch == "^" || ch == "v"
+      Chevron(direction: ch).stroke(legend, style: StrokeStyle(lineWidth: 0.9 * s, lineCap: .round, lineJoin: .round))
+        .frame(width: (vertical ? 7 : 3.5) * s, height: (vertical ? 3.5 : 7) * s)
+    } else if let bar = label.firstIndex(of: "|") {
+      // Two legends split by a diagonal, as printed on the Clr/BW and Col keys.
+      ZStack {
+        Path { p in p.move(to: CGPoint(x: 9 * s, y: 17 * s)); p.addLine(to: CGPoint(x: 23.6 * s, y: 5 * s)) }
+          .stroke(legend.opacity(0.8), lineWidth: 0.6 * s)
+        Text(String(label[..<bar])).font(font).foregroundStyle(legend).fixedSize().position(x: 10.5 * s, y: 7.6 * s)
+        Text(String(label[label.index(after: bar)...])).font(font).foregroundStyle(legend).fixedSize().position(x: 22.4 * s, y: 15 * s)
+      }.frame(width: DeviceLayout.keySize.width * s, height: DeviceLayout.keySize.height * s)
+    } else {
+      Text(label).font(font).foregroundStyle(legend).multilineTextAlignment(.center).lineSpacing(-1.5 * s).fixedSize()
+    }
+  }
+
+  func knobLabel(_ text: String, _ s: CGFloat) -> some View {
+    Text(text).font(.app(6.9 * s, .regular)).foregroundStyle(legend).fixedSize()
   }
 
   @ViewBuilder func control(_ part: DeviceLayout.Part, _ s: CGFloat) -> some View {
-    let selected = model.selected == part.id
-    let ring = selected ? Color.white : Color(white: 0.36)
-    let width: CGFloat = selected ? 2.4 : 1
-    let label = Font.app(7 * s, .medium)
+    let on = model.selected == part.id
     Group {
       switch part.shape {
-      case .key(let w):
-        RoundedRectangle(cornerRadius: 4 * s)
-          .fill(LinearGradient(colors: [Color(white: 0.11), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
-          .overlay(RoundedRectangle(cornerRadius: 4 * s).stroke(ring, lineWidth: width))
-          .frame(width: w * s, height: 24 * s)
-          .overlay(keyText(part, s, w: w, color: ink))
-          .overlay(alignment: .topTrailing) {
-            if isLit(part.id) { Circle().fill(Color.white).frame(width: 3 * s).offset(x: 6 * s, y: 3 * s) }
-          }
+      case .key:
+        keyCap(s).overlay(keyLegend(part.label, s))
+          .overlay(ring(RoundedRectangle(cornerRadius: 3.6 * s, style: .continuous), on, s))
       case .colorKey(let c, let n):
-        RoundedRectangle(cornerRadius: 4 * s)
-          .fill(LinearGradient(colors: [Color(white: 0.11), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
-          .overlay(RoundedRectangle(cornerRadius: 4 * s).stroke(ring, lineWidth: width))
-          .frame(width: 34 * s, height: 24 * s)
-          .overlay(VStack(spacing: 3 * s) {
-            HStack(spacing: 1.5 * s) { ForEach(0..<n, id: \.self) { _ in Capsule().fill(c).frame(width: 3.5 * s, height: 1.3 * s) } }
-            keyText(part, s, w: 34, color: c, dashes: true)
-          })
-      case .dial(let r):
-        knob(r * s, ring, width).overlay(alignment: .bottom) {
-          dialText(part, s).offset(y: 11 * s)
-        }
-      case .bigDial:
-        ZStack {
-          Circle().fill(RadialGradient(colors: [Color(white: 0.35), Color(white: 0.12)], center: .topLeading, startRadius: 0, endRadius: 60 * s))
-          Circle().stroke(Color.black.opacity(0.6), style: StrokeStyle(lineWidth: 3 * s, dash: [0.8 * s, 1.2 * s])).padding(2 * s)
-          ForEach(1..<5) { i in Circle().stroke(Color.white.opacity(0.06), lineWidth: 0.6).padding(CGFloat(i) * 5 * s) }
-          Circle().stroke(ring, lineWidth: width)
-        }
-        .frame(width: 60 * s, height: 60 * s)
-        .overlay(alignment: .bottom) { dialText(part, s).offset(y: 13 * s) }
-      case .dot:
+        keyCap(s)
+          .overlay(alignment: .top) {
+            HStack(spacing: 1.4 * s) { ForEach(0..<n, id: \.self) { _ in Rectangle().fill(c).frame(height: 1.3 * s) } }
+              .frame(width: 20 * s).offset(y: 5 * s)
+          }
+          .overlay(Text(part.label).font(.app(6.9 * s, .regular)).foregroundStyle(n == 1 ? c : modifierInk).offset(y: 2.6 * s))
+          .overlay(ring(RoundedRectangle(cornerRadius: 3.6 * s, style: .continuous), on, s))
+      case .round:
         let held = part.id == 110 && model.showFn
-        Circle().fill(held ? Color(white: 0.85) : Color(white: 0.09)).overlay(Circle().stroke(ring, lineWidth: width))
-          .frame(width: 15 * s, height: 15 * s)
-          .overlay(Text(part.label).font(.app(5.8 * s, .medium)).foregroundStyle(held ? Color.black : ink))
-      case .wheel(let led):
-        VStack(spacing: 5 * s) {
-          ZStack {
-            RoundedRectangle(cornerRadius: 3 * s).fill(Color.black)
-            RoundedRectangle(cornerRadius: 2.5 * s)
-              .fill(LinearGradient(colors: [Color(white: 0.12), Color(white: 0.3), Color(white: 0.12)], startPoint: .leading, endPoint: .trailing))
-              .frame(width: 11 * s, height: 22 * s)
-              .overlay(VStack(spacing: 1.6 * s) { ForEach(0..<7, id: \.self) { _ in Rectangle().fill(Color.black.opacity(0.5)).frame(height: 0.7 * s) } }.padding(.horizontal, 1.5 * s))
-            RoundedRectangle(cornerRadius: 3 * s).stroke(ring, lineWidth: width)
-          }.frame(width: 15 * s, height: 50 * s)
-          Circle().fill(led).frame(width: 3.5 * s, height: 3.5 * s).shadow(color: led, radius: 2 * s)
-        }.offset(y: 4 * s)
+        ZStack {
+          Circle().fill(LinearGradient(colors: [gray(0.34), gray(0.2)], startPoint: .top, endPoint: .bottom))
+          Circle().fill(held ? gray(0.8) : gray(0.1)).padding(1.2 * s)
+          Text(part.label).font(.app(5.9 * s, .regular)).foregroundStyle(held ? Color.black : legend)
+        }
+        .frame(width: 14.5 * s, height: 14.5 * s)
+        .overlay(ring(Circle(), on, s))
+      case .knob:
+        knob(23.5 * s, s).overlay(ring(Circle(), on, s))
+          .overlay(alignment: .center) { knobLabel(part.label, s).offset(y: 19.8 * s) }
+      case .bigDial:
+        dial(56 * s, s).overlay(ring(Circle(), on, s))
+          .overlay(alignment: .center) { knobLabel(part.label, s).offset(y: 37.8 * s) }
+      case .wheel:
+        let slot = RoundedRectangle(cornerRadius: 2.4 * s, style: .continuous)
+        ZStack {
+          slot.fill(LinearGradient(colors: [gray(0.03), gray(0.1)], startPoint: .top, endPoint: .bottom))
+          RoundedRectangle(cornerRadius: 2 * s, style: .continuous)
+            .fill(LinearGradient(colors: [gray(0.16), gray(0.44), gray(0.16)], startPoint: .leading, endPoint: .trailing))
+            .overlay(VStack(spacing: 2.6 * s) { ForEach(0..<5, id: \.self) { _ in Rectangle().fill(Color.black.opacity(0.45)).frame(height: 0.6 * s) } })
+            .overlay(LinearGradient(colors: [.black.opacity(0.4), .clear, .black.opacity(0.4)], startPoint: .top, endPoint: .bottom))
+            .clipShape(RoundedRectangle(cornerRadius: 2 * s, style: .continuous))
+            .frame(width: 11.6 * s, height: 20 * s)
+            .offset(y: -4.1 * s)
+        }
+        .frame(width: 12.8 * s, height: 56 * s)
+        .overlay(ring(slot, on, s))
       }
     }
     .contentShape(Rectangle())
@@ -156,19 +240,8 @@ struct DeviceView: View {
       }
       return true
     }
-    .help(part.id < 0 ? L("기기에서 컬러 휠 페이지를 바꾸는 키예요. 눌러서 다른 페이지를 보세요.", "Switches the color-wheel page on the device. Click to show that page.")
+    .help(part.id < 0 ? L("기기에서 컬러 휠 페이지를 바꾸는 키입니다. 눌러서 그 페이지를 보세요.", "Switches the color-wheel page on the device. Click to show that page.")
                        : summary(part.id))
-  }
-
-  /// Key face: exactly what is printed on the device.
-  func keyText(_ part: DeviceLayout.Part, _ s: CGFloat, w: CGFloat, color: Color, dashes: Bool = false) -> some View {
-    Text(part.label).font(.app(6.6 * s, .medium)).foregroundStyle(color)
-      .multilineTextAlignment(.center).lineSpacing(-2 * s)
-  }
-
-  /// Under a dial: the printed name.
-  func dialText(_ part: DeviceLayout.Part, _ s: CGFloat) -> some View {
-    Text(part.label).font(.app(6.6 * s, .regular)).foregroundStyle(faint).fixedSize()
   }
 
   /// Hover text: control name and what it does now.
@@ -180,13 +253,26 @@ struct DeviceView: View {
     return lines.joined(separator: "\n")
   }
 
-  func knob(_ r: CGFloat, _ ring: Color, _ width: CGFloat) -> some View {
+  /// Small knob: dark well, scalloped grip, slightly domed cap.
+  func knob(_ d: CGFloat, _ s: CGFloat) -> some View {
     ZStack {
-      Circle().fill(Color(white: 0.08))
-      Circle().stroke(Color(white: 0.27), style: StrokeStyle(lineWidth: r * 0.28, dash: [0.9, 1.3])).padding(r * 0.14)
-      Circle().fill(RadialGradient(colors: [Color(white: 0.24), Color(white: 0.1)], center: .topLeading, startRadius: 0, endRadius: r * 1.4))
-        .padding(r * 0.3)
-      Circle().stroke(ring, lineWidth: width)
-    }.frame(width: r * 2, height: r * 2)
+      Circle().fill(gray(0.06)).shadow(color: .black.opacity(0.5), radius: 2 * s, y: 2 * s)
+      Scalloped().fill(LinearGradient(colors: [gray(0.38), gray(0.16)], startPoint: .top, endPoint: .bottom)).padding(d * 0.03)
+      Circle().fill(RadialGradient(colors: [gray(0.3), gray(0.17)], center: UnitPoint(x: 0.4, y: 0.3), startRadius: 0, endRadius: d * 0.5))
+        .padding(d * 0.17)
+      Circle().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.16), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.6 * s)
+        .padding(d * 0.17)
+    }.frame(width: d, height: d)
+  }
+
+  /// Control Dial: spun-metal cap inside a dark ring.
+  func dial(_ d: CGFloat, _ s: CGFloat) -> some View {
+    let metal = [gray(0.12), gray(0.34), gray(0.12), gray(0.3), gray(0.12), gray(0.34), gray(0.12), gray(0.3), gray(0.12)]
+    return ZStack {
+      Circle().fill(gray(0.05)).shadow(color: .black.opacity(0.55), radius: 3 * s, y: 3 * s)
+      Circle().fill(AngularGradient(colors: metal, center: .center)).padding(d * 0.055)
+      ForEach(1..<5, id: \.self) { i in Circle().stroke(Color.white.opacity(0.045), lineWidth: 0.5 * s).padding(d * 0.055 + CGFloat(i) * 4.6 * s) }
+      Circle().strokeBorder(Color.black.opacity(0.6), lineWidth: 1 * s).padding(d * 0.055)
+    }.frame(width: d, height: d)
   }
 }
