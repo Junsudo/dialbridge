@@ -6,6 +6,7 @@ final class SettingsModel: ObservableObject {
   @Published var mapping: Mapping
   @Published var selected: Int? = 33
   @Published var learn = true
+  @Published var showFn = false { didSet { if let c = control, !c.isDial { activeSlot = showFn ? .fnPress : .press } } }
   @Published var presets: [String] = []
   @Published var dirty = false
   @Published var status = ""
@@ -25,7 +26,7 @@ final class SettingsModel: ObservableObject {
   func select(_ id: Int) {
     guard Catalog.control(id) != nil else { return }
     learnFlash = id
-    activeSlot = Catalog.control(id)?.isDial == true ? .turn : .press
+    activeSlot = Catalog.control(id)?.isDial == true ? .turn : (showFn ? .fnPress : .press)
     if (1...32).contains(id) { wheelPage = (id - 1) / 8 }
     if (66...70).contains(id) { colorKeys = false }
     if (71...75).contains(id) { colorKeys = true }
@@ -128,7 +129,7 @@ struct SettingsView: View {
           inspector.padding(.horizontal, 48).padding(.top, 22)
           Spacer(minLength: 16)
         }
-        .background(canvasColor)
+        .background(RadialGradient(colors: [Color(white: 0.115), canvasColor], center: .center, startRadius: 40, endRadius: 760))
         Rectangle().fill(hairline).frame(width: 1)
         LibraryView(model: model).frame(width: 330).background(panelColor)
       }
@@ -311,9 +312,9 @@ struct FlatButton: View {
   var body: some View {
     Button(action: action) {
       Text(title).font(.app(12, primary ? .semibold : .regular))
-        .foregroundStyle(primary ? Color.black.opacity(enabled ? 0.9 : 0.45) : Color.white.opacity(enabled ? 0.7 : 0.3))
+        .foregroundStyle(primary ? (enabled ? Color.black.opacity(0.9) : Color.white.opacity(0.35)) : Color.white.opacity(enabled ? 0.7 : 0.3))
         .padding(.horizontal, primary ? 18 : 6).frame(height: 26)
-        .background(RoundedRectangle(cornerRadius: 3).fill(primary ? Color(white: enabled ? 0.86 : 0.4) : Color.clear))
+        .background(RoundedRectangle(cornerRadius: 3).fill(primary ? Color(white: enabled ? 0.86 : 0.2) : Color.clear))
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain).disabled(!enabled)
@@ -373,6 +374,20 @@ struct LibraryView: View {
 
   var body: some View {
     HStack(spacing: 0) {
+      VStack(spacing: 4) {
+        ForEach(Tab.allCases, id: \.self) { t in
+          let info = tabInfo(t)
+          Button { ui.tab = t } label: {
+            Image(systemName: info.0).font(.app(15))
+              .frame(width: 48, height: 40)
+              .foregroundStyle(ui.tab == t ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.4)))
+              .overlay(alignment: .trailing) { Rectangle().fill(ui.tab == t ? accent : Color.clear).frame(width: 2) }
+              .contentShape(Rectangle())
+          }.buttonStyle(.plain).help(info.1)
+        }
+        Spacer()
+      }.padding(.vertical, 10).frame(width: 48)
+      Rectangle().fill(hairline).frame(width: 1)
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 6) {
           Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -388,20 +403,6 @@ struct LibraryView: View {
           }.padding(.horizontal, 6).padding(.bottom, 12)
         }
       }
-      Rectangle().fill(hairline).frame(width: 1)
-      VStack(spacing: 4) {
-        ForEach(Tab.allCases, id: \.self) { t in
-          let info = tabInfo(t)
-          Button { ui.tab = t } label: {
-            Image(systemName: info.0).font(.app(15))
-              .frame(width: 48, height: 40)
-              .foregroundStyle(ui.tab == t ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.4)))
-              .overlay(alignment: .leading) { Rectangle().fill(ui.tab == t ? accent : Color.clear).frame(width: 2) }
-              .contentShape(Rectangle())
-          }.buttonStyle(.plain).help(info.1)
-        }
-        Spacer()
-      }.padding(.vertical, 10).frame(width: 48)
     }
   }
 

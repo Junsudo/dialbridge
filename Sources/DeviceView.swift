@@ -102,7 +102,7 @@ struct DeviceView: View {
           .fill(LinearGradient(colors: [Color(white: 0.11), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
           .overlay(RoundedRectangle(cornerRadius: 4 * s).stroke(ring, lineWidth: width))
           .frame(width: w * s, height: 24 * s)
-          .overlay(Text(part.label).font(label).foregroundStyle(ink).multilineTextAlignment(.center).lineSpacing(-2 * s))
+          .overlay(keyText(part, s, w: w, color: ink))
           .overlay(alignment: .topTrailing) {
             if isLit(part.id) { Circle().fill(Color.white).frame(width: 3 * s).offset(x: 6 * s, y: 3 * s) }
           }
@@ -113,11 +113,11 @@ struct DeviceView: View {
           .frame(width: 34 * s, height: 24 * s)
           .overlay(VStack(spacing: 3 * s) {
             HStack(spacing: 1.5 * s) { ForEach(0..<n, id: \.self) { _ in Capsule().fill(c).frame(width: 3.5 * s, height: 1.3 * s) } }
-            Text(part.label).font(label).foregroundStyle(c)
+            keyText(part, s, w: 34, color: c, dashes: true)
           })
       case .dial(let r):
         knob(r * s, ring, width).overlay(alignment: .bottom) {
-          Text(part.label).font(label).foregroundStyle(faint).fixedSize().offset(y: 11 * s)
+          dialText(part, s).offset(y: 11 * s)
         }
       case .bigDial:
         ZStack {
@@ -127,11 +127,12 @@ struct DeviceView: View {
           Circle().stroke(ring, lineWidth: width)
         }
         .frame(width: 60 * s, height: 60 * s)
-        .overlay(alignment: .bottom) { Text(part.label).font(label).foregroundStyle(faint).fixedSize().offset(y: 13 * s) }
+        .overlay(alignment: .bottom) { dialText(part, s).offset(y: 13 * s) }
       case .dot:
-        Circle().fill(Color(white: 0.09)).overlay(Circle().stroke(ring, lineWidth: width))
+        let held = part.id == 110 && model.showFn
+        Circle().fill(held ? Color(white: 0.85) : Color(white: 0.09)).overlay(Circle().stroke(ring, lineWidth: width))
           .frame(width: 15 * s, height: 15 * s)
-          .overlay(Text(part.label).font(.app(5.8 * s, .medium)).foregroundStyle(ink))
+          .overlay(Text(part.label).font(.app(5.8 * s, .medium)).foregroundStyle(held ? Color.black : ink))
       case .wheel(let led):
         VStack(spacing: 5 * s) {
           ZStack {
@@ -157,6 +158,17 @@ struct DeviceView: View {
     }
     .help(part.id < 0 ? L("기기에서 컬러 휠 페이지를 바꾸는 키예요. 눌러서 다른 페이지를 보세요.", "Switches the color-wheel page on the device. Click to show that page.")
                        : summary(part.id))
+  }
+
+  /// Key face: exactly what is printed on the device.
+  func keyText(_ part: DeviceLayout.Part, _ s: CGFloat, w: CGFloat, color: Color, dashes: Bool = false) -> some View {
+    Text(part.label).font(.app(6.6 * s, .medium)).foregroundStyle(color)
+      .multilineTextAlignment(.center).lineSpacing(-2 * s)
+  }
+
+  /// Under a dial: the printed name.
+  func dialText(_ part: DeviceLayout.Part, _ s: CGFloat) -> some View {
+    Text(part.label).font(.app(6.6 * s, .regular)).foregroundStyle(faint).fixedSize()
   }
 
   /// Hover text: control name and what it does now.

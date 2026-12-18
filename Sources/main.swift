@@ -3,13 +3,14 @@ import Cocoa
 if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run() ? 0 : 1) }
 
 // Developer aid: renders the settings window to a PNG without touching MIDI or Lightroom.
-//   DialBridge --render-settings out.png [controlID]
+//   DialBridge --render-settings out.png [controlID] [--fn]
 if let i = CommandLine.arguments.firstIndex(of: "--render-settings"), i + 1 < CommandLine.arguments.count {
   let out = URL(fileURLWithPath: CommandLine.arguments[i + 1])
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   let s = SettingsWindow()
   s.show(mapping: .defaults, presets: ["BW 01 Acros", "Classic Chrome"]) { _ in }
+  if CommandLine.arguments.contains("--fn") { s.model?.showFn = true }
   if i + 2 < CommandLine.arguments.count, let id = Int(CommandLine.arguments[i + 2]) { s.model?.select(id) }
   s.model?.deviceStatus = "● Loupedeck+"; s.model?.lightroomStatus = "● Lightroom 10.0.1"
   DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
