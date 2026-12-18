@@ -3,12 +3,18 @@ import SwiftUI
 
 /// State for the settings window. The window (and this model) exist only while it is open.
 final class SettingsModel: ObservableObject {
-  @Published var mapping: Mapping
+  @Published var mapping: Mapping {
+    didSet { if oldValue != mapping && !undoing { undoStack.append(oldValue); if undoStack.count > 50 { undoStack.removeFirst() } } }
+  }
+  @Published var undoStack: [Mapping] = []
+  private var undoing = false
+  private var savePending = false
+  @Published var hover: Int?
+  @Published var dropTarget: Int?
   @Published var selected: Int? = 33
   @Published var learn = true
   @Published var showFn = false { didSet { if let c = control, !c.isDial { activeSlot = showFn ? .fnPress : .press } } }
   @Published var presets: [String] = []
-  @Published var dirty = false
   @Published var status = ""
   @Published var search = ""
   @Published var wheelPage = 0
@@ -32,9 +38,30 @@ final class SettingsModel: ObservableObject {
     if (71...75).contains(id) { colorKeys = true }
     selected = id
   }
-  func changed() { dirty = true }
-  func save() { onSave(mapping); dirty = false; status = L("저장됨", "Saved") }
-  func restoreDefaults() { mapping = .defaults; dirty = true }
+  /// Every change is written right away (coalesced to once per run-loop turn); there is no Save button.
+  func changed() {
+    guard !savePending else { return }
+    savePending = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.savePending = false
+      self.status = L("변경 사항 저장됨", "Changes saved")
+      self.onSave(self.mapping)
+    }
+  }
+  func undo() {
+    guard let last = undoStack.popLast() else { return }
+    undoing = true; mapping = last; undoing = false
+    changed()
+  }
+  func restoreDefaults() {
+    let a = NSAlert()
+    a.messageText = L("모든 컨트롤을 기본 배치로 되돌릴까요?", "Reset every control to the default layout?")
+    a.informativeText = L("실행 취소로 다시 되돌릴 수 있습니다.", "You can bring your layout back with Undo.")
+    a.addButton(withTitle: L("기본 배치로", "Reset")); a.addButton(withTitle: L("취소", "Cancel"))
+    guard a.runModal() == .alertFirstButtonReturn else { return }
+    mapping = .defaults; changed()
+  }
 }
 
 /// One menu value per action: "" nothing, "same" (Fn: same as without Fn), "reset", "cmd:…", "preset:…", "key:…".
@@ -124,10 +151,9 @@ struct SettingsView: View {
       Rectangle().fill(hairline).frame(height: 1)
       HStack(spacing: 0) {
         VStack(spacing: 0) {
-          Spacer(minLength: 16)
-          DeviceView(model: model).padding(.horizontal, 28)
-          inspector.padding(.horizontal, 28).padding(.top, 26)
-          Spacer(minLength: 16)
+          DeviceView(model: model).padding(.horizontal, 28).padding(.top, 26).layoutPriority(1)
+          inspector.padding(.horizontal, 28).padding(.top, 24)
+          overview.padding(.horizontal, 28).padding(.top, 18)
         }
         .background(Color(white: 0.105))
         Rectangle().fill(hairline).frame(width: 1)
@@ -146,12 +172,12 @@ struct SettingsView: View {
 
   var topBar: some View {
     HStack(spacing: 14) {
-      Text("DialBridge").font(.app(15, .bold))
+      Text("DialBridge").font(.app(13, .semibold))
       chip(L("기기", "Device"), "Loupedeck+", model.deviceStatus)
       chip(L("앱", "Application"), "Lightroom CC", model.lightroomStatus)
       Spacer()
     }
-    .padding(.horizontal, 16).frame(height: 50)
+    .padding(.horizontal, 16).frame(height: 38)
   }
 
   func chip(_ title: String, _ name: String, _ status: String) -> some View {
@@ -160,7 +186,7 @@ struct SettingsView: View {
     return HStack(spacing: 7) {
       Circle().fill(ok ? Color.green : Color.orange).frame(width: 6, height: 6)
       Text(title).font(.app(12)).foregroundStyle(.secondary)
-      Text(name).font(.app(12.5, .semibold))
+      Text(name).font(.app(12, .semibold))
     }
     .padding(.leading, 6)
     .help(name == "Lightroom CC" ? detail + L("\nLightroom Classic은 지원하지 않습니다.", "\nLightroom Classic is not supported.") : detail)
@@ -172,7 +198,7 @@ struct SettingsView: View {
     if let c = model.control {
       VStack(alignment: .leading, spacing: 10) {
         HStack(alignment: .firstTextBaseline) {
-          Text(c.name.replacingOccurrences(of: " 다이얼", with: "").replacingOccurrences(of: " dial", with: "").replacingOccurrences(of: " 버튼", with: "").replacingOccurrences(of: " button", with: "")).font(.app(13, .semibold))
+          Text(Self.shortName(c)).font(.app(13, .semibold))
           Spacer()
         }
         HStack(spacing: 28) {
@@ -197,7 +223,7 @@ struct SettingsView: View {
     return HStack(spacing: 10) {
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.app(11, active ? .semibold : .regular)).foregroundStyle(active ? accent : .secondary)
-        Text(model.describe(v)).font(.app(12.5, .medium)).lineLimit(1)
+        Text(model.describe(v)).font(.app(12, .medium)).lineLimit(1)
       }
       Spacer(minLength: 4)
       if clearable {
@@ -211,6 +237,41 @@ struct SettingsView: View {
     .overlay(alignment: .bottom) { Rectangle().fill(active ? accent : hairline).frame(height: active ? 2 : 1) }
     .contentShape(Rectangle())
     .onTapGesture { model.activeSlot = slot }
+  }
+
+  /// The control's printed name, without "dial" / "button".
+  static func shortName(_ c: Catalog.Control) -> String {
+    var n = c.name
+    for suffix in [" 다이얼", " dial", " 버튼", " button"] { n = n.replacingOccurrences(of: suffix, with: "") }
+    return n
+  }
+
+  /// Every dial and button with what it does now; click a row to select that control.
+  var overview: some View {
+    let items = Catalog.controls.filter { !(1...32).contains($0.id) }
+    return VStack(alignment: .leading, spacing: 8) {
+      Text(L("전체 배치", "All assignments")).font(.app(11)).foregroundStyle(.secondary)
+      ScrollView {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .leading), count: 4), alignment: .leading, spacing: 0) {
+          ForEach(items) { c in
+            let on = model.selected == c.id
+            HStack(spacing: 6) {
+              Text(Self.shortName(c)).font(.app(11)).foregroundStyle(.secondary).lineLimit(1).frame(width: 74, alignment: .leading)
+              Text(model.describe(model.value(c.isDial ? .turn : .press, of: c.id)))
+                .font(.app(11, on ? .semibold : .regular)).foregroundStyle(on ? Color.white : Color.white.opacity(0.78)).lineLimit(1)
+              Spacer(minLength: 0)
+            }
+            .frame(height: 20)
+            .contentShape(Rectangle())
+            .onTapGesture { model.select(c.id) }
+          }
+        }
+      }
+    }
+    .padding(.top, 12)
+    .overlay(alignment: .top) { Rectangle().fill(hairline).frame(height: 1) }
+    .frame(maxHeight: .infinity, alignment: .top)
+    .padding(.bottom, 10)
   }
 
   static func keyName(_ k: String) -> String {
@@ -229,7 +290,7 @@ struct SettingsView: View {
         .help(L("켜 두면 기기에서 누른 컨트롤이 그림에서 선택되고, 그동안 Lightroom에는 보내지 않습니다.",
                 "When on, pressing a control on the device selects it here and nothing is sent to Lightroom."))
       HStack(spacing: 10) {
-        Text(L("Fn + 다이얼 속도", "Fn + dial speed")).font(.app(12.5)).foregroundStyle(.secondary)
+        Text(L("Fn + 다이얼 속도", "Fn + dial speed")).font(.app(12)).foregroundStyle(.secondary)
         NumberStepper(value: Binding(get: { model.mapping.fnDialMultiplier }, set: { model.mapping.fnDialMultiplier = $0; model.changed() }),
                       range: 1...20, suffix: "×")
       }
@@ -237,10 +298,10 @@ struct SettingsView: View {
       PillPicker(selection: Binding(get: { isKorean ? "ko" : "en" }, set: { model.language = $0 }),
                  options: [("ko", "한국어"), ("en", "English")])
       Rectangle().fill(hairline).frame(width: 1, height: 16)
-      Text(model.status).font(.app(11.5)).foregroundStyle(.secondary)
+      Text(model.status).font(.app(11)).foregroundStyle(.secondary)
+      FlatButton(title: L("실행 취소", "Undo"), enabled: !model.undoStack.isEmpty) { model.undo() }
+        .keyboardShortcut("z")
       FlatButton(title: L("기본 배치로", "Restore defaults")) { model.restoreDefaults() }
-      FlatButton(title: L("저장", "Save"), primary: true, enabled: model.dirty) { model.save() }
-        .keyboardShortcut("s")
     }
     .padding(.horizontal, 16).frame(height: 52)
   }
@@ -258,7 +319,7 @@ struct PillPicker: View {
     HStack(spacing: 10) {
       ForEach(options, id: \.0) { o in
         let on = selection == o.0
-        Text(o.1).font(.app(11.5, on ? .semibold : .regular))
+        Text(o.1).font(.app(11, on ? .semibold : .regular))
           .foregroundStyle(on ? Color.white.opacity(0.9) : Color.white.opacity(0.4))
           .contentShape(Rectangle())
           .onTapGesture { selection = o.0 }
@@ -290,7 +351,7 @@ struct NumberStepper: View {
   var body: some View {
     HStack(spacing: 0) {
       step("minus", -1)
-      Text("\(value)\(suffix)").font(.app(12.5, .semibold)).monospacedDigit().frame(width: 38)
+      Text("\(value)\(suffix)").font(.app(12, .semibold)).monospacedDigit().frame(width: 38)
       step("plus", 1)
     }
     .frame(height: 26)
@@ -332,6 +393,7 @@ struct LibraryView: View {
     @Published var preset = ""
     @Published var tab = Tab.all
     @Published var open: Set<String> = ["light"]
+    @Published var hover: String?
   }
 
   enum Tab: CaseIterable { case all, sliders, commands, presets, keys }
@@ -362,6 +424,7 @@ struct LibraryView: View {
     for (i, g) in Catalog.commandGroups.enumerated() {
       f.append(Folder(id: "cmd\(i)", title: g.0, icon: "folder", tab: .commands, entries: g.1.map { Entry(value: "cmd:" + $0.id, name: $0.name) }))
     }
+    if !isDial && ui.tab != .sliders { f.removeAll { $0.tab == .sliders } }
     f.append(Folder(id: "presets", title: L("내 프리셋", "My presets"), icon: "camera.filters", tab: .presets,
                     entries: model.presets.map { Entry(value: "preset:" + $0, name: $0) }))
     f.append(Folder(id: "keys", title: L("키보드 단축키", "Keyboard shortcuts"), icon: "keyboard", tab: .keys,
@@ -399,6 +462,10 @@ struct LibraryView: View {
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6)
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 1) {
+            if ui.tab == .sliders && model.control?.isDial != true {
+              Text(L("슬라이더는 다이얼에만 지정할 수 있습니다. 그림에서 다이얼을 선택하세요.", "Sliders can only go on dials. Select a dial in the picture."))
+                .font(.app(11)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.vertical, 6)
+            }
             ForEach(folders, id: \.id) { folder in folderView(folder) }
           }.padding(.horizontal, 6).padding(.bottom, 12)
         }
@@ -415,7 +482,7 @@ struct LibraryView: View {
       HStack(spacing: 7) {
         Image(systemName: "chevron.right").font(.app(9, .bold)).rotationEffect(.degrees(isOpen ? 90 : 0))
           .foregroundStyle(.tertiary).frame(width: 10)
-        Text(f.title).font(.app(11.5, .semibold)).foregroundStyle(.secondary)
+        Text(f.title).font(.app(11, .semibold)).foregroundStyle(.secondary)
         Spacer()
         Text("\(f.entries.count)").font(.app(11)).foregroundStyle(.tertiary).monospacedDigit()
       }
@@ -429,7 +496,7 @@ struct LibraryView: View {
             .overlay(alignment: .bottom) { Rectangle().fill(hairline).frame(height: 1) }
             .onSubmit { if !ui.preset.isEmpty { model.assign("preset:" + ui.preset); ui.preset = "" } }
           Text(L("Lightroom이 연결되면 프리셋 목록이 여기에 나옵니다.", "Your presets appear here once Lightroom is connected."))
-            .font(.app(11.5)).foregroundStyle(.secondary)
+            .font(.app(11)).foregroundStyle(.secondary)
         }.padding(.leading, 25).padding(.trailing, 8).padding(.vertical, 4)
       }
       ForEach(f.entries, id: \.self) { e in row(e) }
@@ -440,12 +507,14 @@ struct LibraryView: View {
     let current = model.selected.map { model.value(e.value.hasPrefix("param:") ? .turn : model.activeSlot, of: $0) } == e.value
     let usable = !e.value.hasPrefix("param:") || model.control?.isDial == true
     return HStack {
-      Text(e.name).font(.app(11.5, current ? .semibold : .regular)).foregroundStyle(current ? AnyShapeStyle(accent) : usable ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)).lineLimit(1)
+      Text(e.name).font(.app(11, current ? .semibold : .regular)).foregroundStyle(current ? AnyShapeStyle(accent) : usable ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)).lineLimit(1)
       Spacer()
       if current { Image(systemName: "checkmark").font(.app(11, .bold)).foregroundStyle(accent) }
     }
-    .padding(.leading, 25).padding(.trailing, 10).frame(height: 23)
+    .padding(.leading, 25).padding(.trailing, 10).frame(height: 26)
+    .background(Color.white.opacity(ui.hover == e.value && usable ? 0.06 : 0))
     .contentShape(Rectangle())
+    .onHover { inside in if inside { ui.hover = e.value } else if ui.hover == e.value { ui.hover = nil } }
     .onTapGesture { if usable { model.assign(e.value) } }
     .onDrag { NSItemProvider(object: e.value as NSString) }
     .help(usable ? "" : L("슬라이더는 다이얼에만 넣을 수 있습니다", "Sliders go on dials only"))
@@ -483,18 +552,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     model = m; window = w
     NSApp.activate(ignoringOtherApps: true)
     w.makeKeyAndOrderFront(nil)
-  }
-
-  func windowShouldClose(_ w: NSWindow) -> Bool {
-    guard let m = model, m.dirty else { return true }
-    let a = NSAlert()
-    a.messageText = L("저장하지 않은 변경이 있어요", "You have unsaved changes")
-    a.addButton(withTitle: L("저장", "Save")); a.addButton(withTitle: L("버리기", "Discard")); a.addButton(withTitle: L("취소", "Cancel"))
-    switch a.runModal() {
-    case .alertFirstButtonReturn: m.save(); return true
-    case .alertSecondButtonReturn: return true
-    default: return false
-    }
   }
 
   func windowWillClose(_ n: Notification) {

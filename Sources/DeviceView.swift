@@ -144,8 +144,10 @@ struct DeviceView: View {
   }
 
   /// The one outline in the drawing: a ring just outside the selected control.
-  func ring<S: InsettableShape>(_ shape: S, _ on: Bool, _ s: CGFloat) -> some View {
-    shape.inset(by: -2 * s).stroke(on ? Color.white : Color.clear, lineWidth: 1.5 * s)
+  func ring<S: InsettableShape>(_ shape: S, _ id: Int, _ s: CGFloat) -> some View {
+    let on = model.selected == id || model.dropTarget == id
+    let hover = id > 0 && model.hover == id
+    return shape.inset(by: -2 * s).stroke(on ? Color.white : (hover ? Color.white.opacity(0.4) : Color.clear), lineWidth: (on ? 1.5 : 1) * s)
   }
 
   /// A key: a lighter bevel rim around a dark cap, like the moulded keys on the hardware.
@@ -186,12 +188,11 @@ struct DeviceView: View {
   }
 
   @ViewBuilder func control(_ part: DeviceLayout.Part, _ s: CGFloat) -> some View {
-    let on = model.selected == part.id
     Group {
       switch part.shape {
       case .key:
         keyCap(s).overlay(keyLegend(part.label, s))
-          .overlay(ring(RoundedRectangle(cornerRadius: 3.6 * s, style: .continuous), on, s))
+          .overlay(ring(RoundedRectangle(cornerRadius: 3.6 * s, style: .continuous), part.id, s))
       case .colorKey(let c, let n):
         keyCap(s)
           .overlay(alignment: .top) {
@@ -199,7 +200,7 @@ struct DeviceView: View {
               .frame(width: 20 * s).offset(y: 5 * s)
           }
           .overlay(Text(part.label).font(.app(6.9 * s, .regular)).foregroundStyle(n == 1 ? c : modifierInk).offset(y: 2.6 * s))
-          .overlay(ring(RoundedRectangle(cornerRadius: 3.6 * s, style: .continuous), on, s))
+          .overlay(ring(RoundedRectangle(cornerRadius: 3.6 * s, style: .continuous), part.id, s))
       case .round:
         let held = part.id == 110 && model.showFn
         ZStack {
@@ -208,12 +209,12 @@ struct DeviceView: View {
           Text(part.label).font(.app(5.9 * s, .regular)).foregroundStyle(held ? Color.black : legend)
         }
         .frame(width: 14.5 * s, height: 14.5 * s)
-        .overlay(ring(Circle(), on, s))
+        .overlay(ring(Circle(), part.id, s))
       case .knob:
-        knob(23.5 * s, s).overlay(ring(Circle(), on, s))
+        knob(23.5 * s, s).overlay(ring(Circle(), part.id, s))
           .overlay(alignment: .center) { knobLabel(part.label, s).offset(y: 19.8 * s) }
       case .bigDial:
-        dial(56 * s, s).overlay(ring(Circle(), on, s))
+        dial(56 * s, s).overlay(ring(Circle(), part.id, s))
           .overlay(alignment: .center) { knobLabel(part.label, s).offset(y: 37.8 * s) }
       case .wheel:
         let slot = RoundedRectangle(cornerRadius: 2.4 * s, style: .continuous)
@@ -228,12 +229,14 @@ struct DeviceView: View {
             .offset(y: -4.1 * s)
         }
         .frame(width: 12.8 * s, height: 56 * s)
-        .overlay(ring(slot, on, s))
+        .overlay(ring(slot, part.id, s))
       }
     }
     .contentShape(Rectangle())
     .onTapGesture { tap(part) }
-    .onDrop(of: [.plainText], isTargeted: nil) { providers in
+    .onHover { inside in if inside { model.hover = part.id } else if model.hover == part.id { model.hover = nil } }
+    .onDrop(of: [.plainText], isTargeted: Binding(get: { model.dropTarget == part.id },
+                                                  set: { if $0 { model.dropTarget = part.id } else if model.dropTarget == part.id { model.dropTarget = nil } })) { providers in
       guard part.id > 0, let p = providers.first else { return false }
       _ = p.loadObject(ofClass: NSString.self) { obj, _ in
         if let v = obj as? String { DispatchQueue.main.async { model.assign(v, to: part.id) } }
