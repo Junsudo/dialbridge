@@ -157,7 +157,7 @@ struct SettingsView: View {
         }
         .background(Color(white: 0.105))
         Rectangle().fill(hairline).frame(width: 1)
-        LibraryView(model: model).frame(width: 310).background(panelColor)
+        LibraryView(model: model).frame(width: 322).background(panelColor)
       }
       Rectangle().fill(hairline).frame(height: 1)
       footer
@@ -201,11 +201,12 @@ struct SettingsView: View {
           Text(Self.shortName(c)).font(.app(13, .semibold))
           Spacer()
         }
-        HStack(spacing: 28) {
+        HStack(spacing: 8) {
           if c.isDial { slot(.turn, L("돌리기", "Turn"), "arrow.left.and.right", c.id) }
           slot(.press, L("누르기", "Press"), "hand.tap", c.id)
           if !c.isDial { slot(.fnPress, L("Fn 누른 채 누르기", "Fn + Press"), "fn", c.id) }
         }
+        Text(slotHint(c)).font(.app(11)).foregroundStyle(Color.white.opacity(0.4))
       }
       .padding(.top, 14)
       .overlay(alignment: .top) { Rectangle().fill(hairline).frame(height: 1) }
@@ -213,6 +214,18 @@ struct SettingsView: View {
       Text(L("그림에서 컨트롤을 클릭하세요. 기기에서 직접 눌러도 됩니다.", "Click a control in the picture, or press it on the device."))
         .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 96)
     }
+  }
+
+  /// Says where the next library click lands.
+  func slotHint(_ c: Catalog.Control) -> String {
+    let name: String
+    switch model.activeSlot {
+    case .turn: name = L("돌리기", "Turn")
+    case .press: name = L("누르기", "Press")
+    case .fnPress: name = L("Fn 누른 채 누르기", "Fn + Press")
+    }
+    return L("오른쪽에서 기능을 고르면 ‘\(name)’에 들어갑니다. 다른 칸을 누르면 그 칸으로 바뀝니다.",
+             "Pick an action on the right to set “\(name)”. Click the other box to switch.")
   }
 
   func slot(_ slot: Slot, _ title: String, _ icon: String, _ id: Int) -> some View {
@@ -232,9 +245,11 @@ struct SettingsView: View {
         }.buttonStyle(.plain).help(L("기본으로 되돌리기", "Clear"))
       }
     }
-    .padding(.vertical, 8)
+    .padding(.vertical, 8).padding(.leading, 12).padding(.trailing, 10)
     .frame(maxWidth: .infinity)
-    .overlay(alignment: .bottom) { Rectangle().fill(active ? accent : hairline).frame(height: active ? 2 : 1) }
+    .background(Color.white.opacity(active ? 0.09 : 0.03))
+    .overlay(alignment: .leading) { Rectangle().fill(active ? accent : Color.clear).frame(width: 2) }
+    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
     .contentShape(Rectangle())
     .onTapGesture { model.activeSlot = slot }
   }
@@ -249,29 +264,36 @@ struct SettingsView: View {
   /// Every dial and button with what it does now; click a row to select that control.
   var overview: some View {
     let items = Catalog.controls.filter { !(1...32).contains($0.id) }
-    return VStack(alignment: .leading, spacing: 8) {
-      Text(L("전체 배치", "All assignments")).font(.app(11)).foregroundStyle(.secondary)
-      ScrollView {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .leading), count: 4), alignment: .leading, spacing: 0) {
-          ForEach(items) { c in
-            let on = model.selected == c.id
-            HStack(spacing: 6) {
-              Text(Self.shortName(c)).font(.app(11)).foregroundStyle(.secondary).lineLimit(1).frame(width: 74, alignment: .leading)
-              Text(model.describe(model.value(c.isDial ? .turn : .press, of: c.id)))
-                .font(.app(11, on ? .semibold : .regular)).foregroundStyle(on ? Color.white : Color.white.opacity(0.78)).lineLimit(1)
-              Spacer(minLength: 0)
-            }
-            .frame(height: 20)
-            .contentShape(Rectangle())
-            .onTapGesture { model.select(c.id) }
-          }
-        }
+    return ScrollView {
+      VStack(alignment: .leading, spacing: 4) {
+        overviewGroup(L("다이얼", "Dials"), items.filter { $0.isDial })
+        overviewGroup(L("버튼", "Buttons"), items.filter { !$0.isDial }).padding(.top, 10)
       }
     }
     .padding(.top, 12)
     .overlay(alignment: .top) { Rectangle().fill(hairline).frame(height: 1) }
     .frame(maxHeight: .infinity, alignment: .top)
     .padding(.bottom, 10)
+  }
+
+  func overviewGroup(_ title: String, _ items: [Catalog.Control]) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(title).font(.app(11, .semibold)).foregroundStyle(Color.white.opacity(0.45))
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 22, alignment: .leading), count: 4), alignment: .leading, spacing: 0) {
+        ForEach(items) { c in
+          let on = model.selected == c.id
+          HStack(spacing: 6) {
+            Text(Self.shortName(c)).font(.app(11)).foregroundStyle(Color.white.opacity(on ? 0.7 : 0.36)).lineLimit(1).frame(width: 70, alignment: .leading)
+            Text(model.describe(model.value(c.isDial ? .turn : .press, of: c.id)))
+              .font(.app(11, on ? .semibold : .regular)).foregroundStyle(Color.white.opacity(on ? 1 : 0.62)).lineLimit(1)
+            Spacer(minLength: 0)
+          }
+          .frame(height: 19)
+          .contentShape(Rectangle())
+          .onTapGesture { model.select(c.id) }
+        }
+      }
+    }
   }
 
   static func keyName(_ k: String) -> String {
@@ -401,6 +423,16 @@ struct LibraryView: View {
   struct Entry: Hashable { let value: String; let name: String }
   struct Folder { let id: String; let title: String; let icon: String; let tab: Tab; let entries: [Entry] }
 
+  func tabShort(_ t: Tab) -> String {
+    switch t {
+    case .all: return L("전체", "All")
+    case .sliders: return L("슬라이더", "Sliders")
+    case .commands: return L("기능", "Actions")
+    case .presets: return L("프리셋", "Presets")
+    case .keys: return L("단축키", "Keys")
+    }
+  }
+
   func tabInfo(_ t: Tab) -> (String, String) {
     switch t {
     case .all: return ("square.grid.2x2", L("전체", "All"))
@@ -441,15 +473,18 @@ struct LibraryView: View {
         ForEach(Tab.allCases, id: \.self) { t in
           let info = tabInfo(t)
           Button { ui.tab = t } label: {
-            Image(systemName: info.0).font(.app(15))
-              .frame(width: 48, height: 40)
+            VStack(spacing: 4) {
+              Image(systemName: info.0).font(.system(size: 14, weight: .light))
+              Text(tabShort(t)).font(.app(9.5))
+            }
+              .frame(width: 60, height: 46)
               .foregroundStyle(ui.tab == t ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.4)))
               .overlay(alignment: .trailing) { Rectangle().fill(ui.tab == t ? accent : Color.clear).frame(width: 2) }
               .contentShape(Rectangle())
           }.buttonStyle(.plain).help(info.1)
         }
         Spacer()
-      }.padding(.vertical, 10).frame(width: 48)
+      }.padding(.vertical, 10).frame(width: 60)
       Rectangle().fill(hairline).frame(width: 1)
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 6) {
