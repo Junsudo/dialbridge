@@ -243,8 +243,7 @@ struct DeviceView: View {
       }
       return true
     }
-    .help(part.id < 0 ? L("기기에서 컬러 휠 페이지를 바꾸는 키입니다. 눌러서 그 페이지를 보세요.", "Switches the color-wheel page on the device. Click to show that page.")
-                       : summary(part.id))
+    .help(part.id < 0 ? L("기기에서 컬러 휠 페이지를 바꾸는 키입니다. 눌러서 그 페이지를 보세요.", "Switches the color-wheel page on the device. Click to show that page.") : "")
   }
 
   /// Hover text: control name and what it does now.

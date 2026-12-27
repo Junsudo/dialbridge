@@ -10,6 +10,7 @@ final class SettingsModel: ObservableObject {
   private var undoing = false
   private var savePending = false
   @Published var hover: Int?
+  var renderSearch: String?   // render aid only
   @Published var dropTarget: Int?
   @Published var selected: Int? = 33
   @Published var learn = true
@@ -132,6 +133,38 @@ extension SettingsModel {
   }
 
   func clearTurn(_ id: Int) { mapping.dials[String(id)] = nil; changed() }
+
+  /// Delete key: puts the active slot of the selected control back to its default.
+  func clearActiveSlot() {
+    guard let id = selected, let c = Catalog.control(id) else { return }
+    switch activeSlot {
+    case .turn: if c.isDial { clearTurn(id) }
+    case .press: assign(c.isDial ? "reset" : "", to: id, slot: .press)
+    case .fnPress: assign("same", to: id, slot: .fnPress)
+    }
+  }
+
+  /// Tab key: next slot of the selected control.
+  func nextSlot() {
+    guard let c = control else { return }
+    let slots: [Slot] = c.isDial ? [.turn, .press] : [.press, .fnPress]
+    activeSlot = slots[((slots.firstIndex(of: activeSlot) ?? -1) + 1) % slots.count]
+  }
+
+  /// Arrow keys: selects the nearest control in that direction on the drawing.
+  func move(dx: CGFloat, dy: CGFloat) {
+    let parts = DeviceLayout.parts(page: wheelPage, colorKeys: colorKeys).filter { $0.id > 0 }
+    guard let cur = parts.first(where: { $0.id == selected }) else { if let f = parts.first { select(f.id) }; return }
+    var best: (Int, CGFloat)?
+    for p in parts where p.id != cur.id {
+      let along = (p.x - cur.x) * dx + (p.y - cur.y) * dy
+      let across = abs((p.x - cur.x) * dy) + abs((p.y - cur.y) * dx)
+      guard along > 1, across < along * 1.5 + 4 else { continue }
+      let cost = along + across * 2.5
+      if best == nil || cost < best!.1 { best = (p.id, cost) }
+    }
+    if let b = best { select(b.0) }
+  }
 }
 
 // Palette follows Lightroom's own dark UI: near-black work area, charcoal panels, crisp black separators.
@@ -156,6 +189,7 @@ struct SettingsView: View {
           Spacer(minLength: 20)
         }
         .background(Color(white: 0.105))
+        .overlay(alignment: .bottom) { hoverCaption.padding(.bottom, 22) }
         Rectangle().fill(hairline).frame(width: 1)
         VStack(spacing: 0) {
           inspector.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 14)
@@ -195,6 +229,28 @@ struct SettingsView: View {
     }
     .padding(.leading, 6)
     .help(name == "Lightroom CC" ? detail + L("\nLightroom Classic은 지원하지 않습니다.", "\nLightroom Classic is not supported.") : detail)
+  }
+
+  /// One quiet line under the device saying what the control under the pointer does now.
+  @ViewBuilder var hoverCaption: some View {
+    if let id = model.hover, id > 0, let c = Catalog.control(id) {
+      HStack(spacing: 14) {
+        Text(Self.shortName(c)).font(.app(12, .semibold)).foregroundStyle(Color.white.opacity(0.92))
+        if c.isDial { captionPair(L("돌리기", "Turn"), model.describe(model.value(.turn, of: id))) }
+        captionPair(L("누르기", "Press"), model.describe(model.value(.press, of: id)))
+        if !c.isDial {
+          let fn = model.value(.fnPress, of: id)
+          if fn != "same" { captionPair(L("Fn + 누르기", "Fn + Press"), model.describe(fn)) }
+        }
+      }
+      .lineLimit(1).allowsHitTesting(false)
+    }
+  }
+  func captionPair(_ k: String, _ v: String) -> some View {
+    HStack(spacing: 6) {
+      Text(k).font(.app(11)).foregroundStyle(Color.white.opacity(0.42))
+      Text(v).font(.app(12)).foregroundStyle(Color.white.opacity(0.8))
+    }
   }
 
   // MARK: selected control
@@ -410,7 +466,7 @@ struct FlatButton: View {
 /// Click an action to put it on the selected slot, or drag it onto a control.
 struct LibraryView: View {
   @ObservedObject var model: SettingsModel
-  @ObservedObject var ui = LibraryState()
+  @StateObject private var ui = LibraryState()   // StateObject: search text and open folders survive parent redraws
 
   final class LibraryState: ObservableObject {
     @Published var q = ""
@@ -503,11 +559,20 @@ struct LibraryView: View {
               Text(L("슬라이더는 다이얼에만 지정할 수 있습니다. 그림에서 다이얼을 선택하세요.", "Sliders can only go on dials. Select a dial in the picture."))
                 .font(.app(11)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.vertical, 6)
             }
-            ForEach(folders, id: \.id) { folder in folderView(folder) }
+            let shown = folders
+            if shown.isEmpty {
+              VStack(alignment: .leading, spacing: 4) {
+                Text(L("‘\(ui.q)’에 맞는 기능이 없습니다", "Nothing matches “\(ui.q)”")).font(.app(12, .medium))
+                Text(L("Lightroom 메뉴에 나오는 이름으로 찾아보세요. 영어 이름도 됩니다.", "Try the name Lightroom uses in its own menus."))
+                  .font(.app(11)).foregroundStyle(.secondary)
+              }.padding(.horizontal, 8).padding(.top, 10)
+            }
+            ForEach(shown, id: \.id) { folder in folderView(folder) }
           }.padding(.horizontal, 6).padding(.bottom, 12)
         }
       }
     }
+    .onAppear { if let q = model.renderSearch { ui.q = q } }
   }
 
   @ViewBuilder func folderView(_ f: Folder) -> some View {
@@ -562,6 +627,7 @@ struct LibraryView: View {
 final class SettingsWindow: NSObject, NSWindowDelegate {
   private var window: NSWindow?
   private(set) var model: SettingsModel?
+  private var keyMonitor: Any?
   var onClose: () -> Void = {}
   var onLanguage: () -> Void = {}
 
@@ -587,11 +653,27 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     w.center()
     w.delegate = self
     model = m; window = w
+    // Arrow keys walk the drawing, Tab switches slot, Delete clears it. Typing in a text field is left alone.
+    keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+      guard let self, let w = self.window, e.window === w, let m = self.model,
+            !(w.firstResponder is NSText), e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return e }
+      switch e.keyCode {
+      case 123: m.move(dx: -1, dy: 0)
+      case 124: m.move(dx: 1, dy: 0)
+      case 125: m.move(dx: 0, dy: 1)
+      case 126: m.move(dx: 0, dy: -1)
+      case 48: m.nextSlot()
+      case 51, 117: m.clearActiveSlot()
+      default: return e
+      }
+      return nil
+    }
     NSApp.activate(ignoringOtherApps: true)
     w.makeKeyAndOrderFront(nil)
   }
 
   func windowWillClose(_ n: Notification) {
+    if let k = keyMonitor { NSEvent.removeMonitor(k); keyMonitor = nil }
     window?.contentViewController = nil
     window = nil; model = nil
     onClose()

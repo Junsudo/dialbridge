@@ -11,6 +11,8 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-settings"), i + 1 < Co
   let s = SettingsWindow()
   s.show(mapping: .defaults, presets: ["BW 01 Acros", "Classic Chrome"]) { _ in }
   if CommandLine.arguments.contains("--fn") { s.model?.showFn = true }
+  if let h = CommandLine.arguments.firstIndex(of: "--hover"), h + 1 < CommandLine.arguments.count { s.model?.hover = Int(CommandLine.arguments[h + 1]) }
+  if let h = CommandLine.arguments.firstIndex(of: "--search"), h + 1 < CommandLine.arguments.count { s.model?.renderSearch = CommandLine.arguments[h + 1] }
   if i + 2 < CommandLine.arguments.count, let id = Int(CommandLine.arguments[i + 2]) { s.model?.select(id) }
   s.model?.deviceStatus = "● Loupedeck+"; s.model?.lightroomStatus = "● Lightroom 10.0.1"
   DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
