@@ -11,9 +11,10 @@ enum ConnectionTest {
     /// Returns the response, or nil to reject the request.
     var answer: (String, [Any]) -> [Any]? = { _, _ in [] }
 
-    init() throws {
+    init(port: NWEndpoint.Port = .any) throws {
       let p = NWParameters.tcp
-      p.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+      p.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
+      p.allowLocalEndpointReuse = true
       p.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(), at: 0)
       listener = try NWListener(using: p)
       listener.newConnectionHandler = { [weak self] c in
@@ -93,5 +94,16 @@ enum ConnectionTest {
     // Lightroom quits: noticed, and nothing is replayed.
     server.clients.forEach { $0.cancel() }
     check(wait { !lr.isReady }, "lost connection is noticed")
+
+    // Lightroom launches but opens its socket late: connects by itself.
+    server.stop()
+    _ = wait(0.2) { false }
+    let late = Lightroom(url: URL(string: "ws://127.0.0.1:\(port.rawValue)")!, store: store)
+    late.connectWhenOpen(after: [0, 1.1, 1.1, 1.1])
+    check(wait(1) { if case .failed = late.state { return true }; return false }, "closed socket is reported")
+    guard let second = try? FakeLightroom(port: port) else { check(false, "second test server"); return }
+    second.answer = server.answer
+    check(wait { late.isReady }, "connects once Lightroom opens its socket")
+    second.stop()
   }
 }

@@ -15,7 +15,9 @@ let brokenMappingURL = supportDir.appendingPathComponent("mapping-broken.json")
 enum Log {
   static let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DialBridge.log")
   /// Appends one line; the file is truncated once it passes 256 KB so it can never grow unbounded.
+  static var enabled = true   // off in --selftest
   static func write(_ s: String) {
+    guard enabled else { return }
     let line = Data("\(ISO8601DateFormatter().string(from: Date())) \(s)\n".utf8)
     if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path), (attrs[.size] as? Int ?? 0) > 256_000 {
       try? FileManager.default.removeItem(at: url)
@@ -41,13 +43,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var midi: MIDIInput!
   var paused = false, fn = false, deviceConnected = false
   var askedForAccessibility = false
+  var lastConnectionLog = ""
   var loggedUnmapped: Set<String> = []
   let settings = SettingsWindow()
 
   func applicationDidFinishLaunching(_ n: Notification) {
     loadMapping()
     buildMenu()
-    lightroom.onState = { [weak self] _ in self?.refresh() }
+    lightroom.onState = { [weak self] s in self?.logConnection(s); self?.refresh() }
     midi = MIDIInput(deviceName: mapping.midiDeviceName)
     midi.onConnection = { [weak self] ok in
       self?.deviceConnected = ok
@@ -60,10 +63,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let ws = NSWorkspace.shared
     ws.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
       if let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, isLightroom(a) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self?.lightroom.reconnect() }   // give it time to open its socket
+        self?.lightroom.connectWhenOpen()
       }
     }
-    if ws.runningApplications.contains(where: isLightroom) { lightroom.connectIfNeeded() }
+    if ws.runningApplications.contains(where: isLightroom) { lightroom.connectWhenOpen() }
     refresh()
     if !UserDefaults.standard.bool(forKey: "welcomed") {
       UserDefaults.standard.set(true, forKey: "welcomed")
@@ -173,6 +176,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func menuItem(_ title: String, _ sel: Selector, _ key: String = "") -> NSMenuItem {
     let i = NSMenuItem(title: title, action: sel, keyEquivalent: key); i.target = self; return i
+  }
+
+  /// Logs a connection result only when it differs from the last one, so retries don't fill the log.
+  func logConnection(_ s: Lightroom.State) {
+    let line: String
+    switch s {
+    case .ready(let v): line = "connected to Lightroom \(v)"
+    case .failed(let why): line = why
+    default: return
+    }
+    if line != lastConnectionLog { lastConnectionLog = line; Log.write(line) }
   }
 
   func setLast(_ s: String) { lastLine.title = s }

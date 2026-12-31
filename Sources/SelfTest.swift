@@ -5,6 +5,7 @@ import Foundation
 /// Offline checks: never talks to Lightroom or MIDI hardware. Run with `DialBridge --selftest`.
 enum SelfTest {
   static func run() -> Bool {
+    Log.enabled = false
     var failures = 0
     func check(_ ok: Bool, _ name: String) { if !ok { failures += 1; print("FAIL", name) } }
 

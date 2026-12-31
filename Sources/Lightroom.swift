@@ -61,6 +61,22 @@ final class Lightroom: NSObject, URLSessionWebSocketDelegate {
     }
   }
 
+  /// Lightroom opens its socket some seconds after launching, and how long varies: try a few times, then stop.
+  /// After that the next dial movement connects.
+  func connectWhenOpen(after delays: [Double] = [0, 3, 3, 5, 10, 20, 20]) {
+    rejected = false
+    tryConnecting(delays)
+  }
+
+  private func tryConnecting(_ delays: [Double]) {
+    guard let delay = delays.first else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+      guard let self, !self.isReady, !self.rejected else { return }
+      self.connectIfNeeded()
+      self.tryConnecting(Array(delays.dropFirst()))
+    }
+  }
+
   private func receive(on t: URLSessionWebSocketTask) {
     t.receive { [weak self, weak t] result in
       guard let self, let t, t === self.task else { return }
