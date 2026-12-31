@@ -5,7 +5,7 @@
 
 Use a **Loupedeck+** with Lightroom CC on macOS. You don't need the Loupedeck app or Logi Options+.
 
-DialBridge is a tiny menu-bar app (~500 KB, no background polling). It reads the Loupedeck+ over MIDI and drives Lightroom through Lightroom's own external-controller connection.
+DialBridge is a tiny menu-bar app (5 MB download, mostly the bundled font; no background polling). It reads the Loupedeck+ over MIDI and drives Lightroom through Lightroom's own external-controller connection.
 
 [한국어 설명은 아래에 있어요.](#한국어)
 
@@ -42,14 +42,14 @@ The Before/After and List buttons send keyboard shortcuts to Lightroom. The firs
 | L1 / L2 / L3 | Rotate left / Rotate right / Zoom to fit |
 | Screen mode | Toggle zoom |
 | Before/After, List | `\` (before/after), `G` (grid) |
-| P1–P8 | Your presets. Empty by default, set them in the mapping file |
+| P1–P8 | Your presets. Empty by default, set them in Settings |
 | **Fn held** | Dials move 5× faster. ↑↓ rating ±1, ←→ back/forward, L1/L2 flip, L3 zoom to fill, Screen mode 1:1, Export with previous settings, Copy opens the "choose settings" dialog, C1 crop overlay, C2 HDR, C3 show adjusted controls |
 
 ## Customize
 
-Menu › **Settings…** shows a drawing of the Loupedeck+. Click a button or dial, or just press it on the device, and choose what it does: a Lightroom action, a preset, a keyboard shortcut, or nothing. You can set a separate action for when Fn is held. Click **Save** and the change applies right away.
+Menu › **Settings…** shows a drawing of the Loupedeck+. Click a button or dial, or just press it on the device, and choose what it does: a Lightroom action, a preset, a keyboard shortcut, or nothing. You can set a separate action for when Fn is held. Changes are saved and applied right away, and **Undo** takes them back. While the Settings window is in front, the device only selects controls in the picture; switch to Lightroom and it works as usual.
 
-If you'd rather edit the file directly, use Menu › **Open mapping file…** opens `~/Library/Application Support/DialBridge/mapping.json`. Edit it, then choose **Reload mapping**. The file starts out with every default. To override a control, give its entry new values. Anything you remove from the file falls back to its default.
+If you'd rather edit the file directly, Menu › **Open mapping file…** opens `~/Library/Application Support/DialBridge/mapping.json`. Edit it, then choose **Reload mapping**. The file starts out with every default. To override a control, give its entry new values. Anything you remove from the file falls back to its default. If the file has a mistake in it, DialBridge uses the defaults and keeps a copy of yours as `mapping-broken.json`.
 
 ```json
 {
@@ -68,7 +68,7 @@ If you'd rather edit the file directly, use Menu › **Open mapping file…** op
 - `preset`: the preset name exactly as Lightroom shows it.
 - `key`: a single letter or digit, a symbol such as `\`, or one of `space`, `return`, `tab`, `escape`, `delete`, `left`, `right`, `up` or `down`.
 - `param`: a develop setting name, such as `Exposure2012`, `Shadows2012`, `HueAdjustmentRed`, `Sharpness` or `Dehaze`.
-- An empty object (`{}`) unmaps a button. `null` unmaps a dial.
+- An empty object (`{}`) unmaps a button. `null` unmaps a dial, or makes a Fn button (`fnButtons`) do the same as without Fn.
 
 Control IDs: HSL dials 1–32, main dials 33–48, C1–C6 49–54, ratings 65–70, colors 71–75, arrows 76–79, P1–P8 80–87, Export 88, Copy 92, Paste 93, Undo 95, Redo 96, Screen mode 97, List 100, Before/After 102, Fn 110, L1–L3 114–116. If you press something that has no mapping, the menu shows its ID and it's written to `~/Library/Logs/DialBridge.log`.
 
@@ -76,7 +76,7 @@ Control IDs: HSL dials 1–32, main dials 33–48, C1–C6 49–54, ratings 65�
 
 When "Enable external controllers" is on, Lightroom listens on `ws://127.0.0.1:7682` and accepts JSON messages such as `register`, `increment`/`decrement` (with a parameter name), `setValue`, `getValue` and named commands. DialBridge sends Lightroom's own step size for each dial click. It connects only while Lightroom is running. Dial movement that arrives while it isn't connected is dropped instead of being replayed later.
 
-Build from source: `./build.sh` (Xcode Command Line Tools). `DialBridge --selftest` runs the offline tests and never contacts Lightroom.
+Build from source: `./build.sh` (Xcode Command Line Tools). `DialBridge --selftest` runs the offline tests against a stand-in server and never contacts Lightroom.
 
 ## Where this comes from
 
@@ -112,7 +112,9 @@ Loupedeck+를 Lightroom CC에 바로 연결하는 메뉴바 앱이에요. Louped
 
 **설정**
 - 메뉴 › **설정…**을 열면 Loupedeck+ 그림이 나와요. 버튼이나 다이얼을 클릭하거나 기기에서 직접 누르고, 원하는 동작을 고르세요. 고를 수 있는 건 Lightroom 기능, 프리셋, 단축키, 없음이에요. Fn을 누른 채로 쓸 동작도 따로 정할 수 있어요.
-- P1–P8에는 쓰고 싶은 프리셋 이름을 적어 주세요.
+- 바꾼 내용은 바로 저장되고, **실행 취소**로 되돌릴 수 있어요. 설정 창이 앞에 있는 동안에는 기기를 눌러도 Lightroom에 보내지 않아요.
+- P1–P8에는 쓰고 싶은 프리셋을 설정에서 지정해 주세요.
+- 페어링 창에서 거절했거나 연결이 안 되면 메뉴에서 **Lightroom 다시 연결**을 누르세요.
 - 전/후 비교 버튼과 List 버튼만 **손쉬운 사용** 권한이 필요해요.
 - **Fn을 누른 채로** 다이얼을 돌리면 5배로 움직여요.
 

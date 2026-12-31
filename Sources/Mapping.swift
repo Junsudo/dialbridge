@@ -60,7 +60,8 @@ extension Mapping {
   private enum Keys: String, CodingKey { case midiDeviceName, fnControl, fnDialMultiplier, dialPressResets, dials, buttons, fnButtons }
 
   /// Any key missing from the file keeps its default; entries in dials/buttons/fnButtons override the default
-  /// for that control ID only. To unmap a control, give it an empty object: "80": {}.
+  /// for that control ID only. An empty object ("80": {}) makes a button do nothing; null removes the entry, so a
+  /// dial is unmapped and a Fn button does the same as without Fn.
   init(from decoder: Decoder) throws {
     self = .defaults
     let c = try decoder.container(keyedBy: Keys.self)
@@ -69,22 +70,26 @@ extension Mapping {
     fnDialMultiplier = max(1, min(20, try c.decodeIfPresent(Int.self, forKey: .fnDialMultiplier) ?? fnDialMultiplier))
     dialPressResets = try c.decodeIfPresent(Bool.self, forKey: .dialPressResets) ?? dialPressResets
     for (k, v) in try c.decodeIfPresent([String: Dial?].self, forKey: .dials) ?? [:] { dials[k] = v }
-    for (k, v) in try c.decodeIfPresent([String: Button].self, forKey: .buttons) ?? [:] { buttons[k] = v }
-    for (k, v) in try c.decodeIfPresent([String: Button].self, forKey: .fnButtons) ?? [:] { fnButtons[k] = v }
+    for (k, v) in try c.decodeIfPresent([String: Button?].self, forKey: .buttons) ?? [:] { buttons[k] = v }
+    for (k, v) in try c.decodeIfPresent([String: Button?].self, forKey: .fnButtons) ?? [:] { fnButtons[k] = v }
   }
 
-  /// Writes every setting. A default dial that was removed is written as null so it stays unmapped on reload.
+  /// Writes every setting. A default entry that was removed is written as null so it stays removed on reload.
   func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: Keys.self)
     try c.encode(midiDeviceName, forKey: .midiDeviceName)
     try c.encode(fnControl, forKey: .fnControl)
     try c.encode(fnDialMultiplier, forKey: .fnDialMultiplier)
     try c.encode(dialPressResets, forKey: .dialPressResets)
-    var d: [String: Dial?] = dials.mapValues { Optional($0) }
-    for k in Mapping.defaults.dials.keys where dials[k] == nil { d[k] = .some(nil) }
-    try c.encode(d, forKey: .dials)
-    try c.encode(buttons, forKey: .buttons)
-    try c.encode(fnButtons, forKey: .fnButtons)
+    func withRemovals<T>(_ now: [String: T], _ defaults: [String: T]) -> [String: T?] {
+      var out: [String: T?] = now.mapValues { Optional($0) }
+      for k in defaults.keys where now[k] == nil { out[k] = .some(nil) }
+      return out
+    }
+    let base = Mapping.defaults
+    try c.encode(withRemovals(dials, base.dials), forKey: .dials)
+    try c.encode(withRemovals(buttons, base.buttons), forKey: .buttons)
+    try c.encode(withRemovals(fnButtons, base.fnButtons), forKey: .fnButtons)
   }
 
   /// Defaults for Loupedeck+ (control IDs from the Loupedeck 6 software). Every Lightroom name here was checked

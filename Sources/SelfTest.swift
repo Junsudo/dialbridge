@@ -1,3 +1,4 @@
+import Cocoa
 import CoreMIDI
 import Foundation
 
@@ -40,6 +41,11 @@ enum SelfTest {
       try edited.save(to: tmp)
       let back = try Mapping.load(from: tmp)
       check(back.param(41) == nil && back.action(80, fn: false) == .preset("X") && back == edited, "save keeps unmapped dials")
+      var fnSame = Mapping.defaults
+      fnSame.fnButtons["49"] = nil; fnSame.buttons["66"] = nil
+      try fnSame.save(to: tmp)
+      let fnBack = try Mapping.load(from: tmp)
+      check(fnBack == fnSame && fnBack.action(49, fn: true) == .command("setAutoTone"), "save keeps removed Fn actions")
       try Data("{ not json".utf8).write(to: tmp)
       check((try? Mapping.load(from: tmp)) == nil, "broken json is an error, not a crash")
     } catch { check(false, "json: \(error)") }
@@ -53,6 +59,22 @@ enum SelfTest {
       return MIDIInput.parse(p) == [.turn(33, 1), .press(66)]
     }
     check(ok, "UMP parse")
+
+    let language = appLanguage
+    let item = Catalog.commands[0], control = Catalog.controls[0]
+    appLanguage = "en"; let en = [item.name, control.name]
+    appLanguage = "ko"; let ko = [item.name, control.name]
+    check(en == ["Undo", "Exposure dial"] && ko == ["실행 취소", "Exposure 다이얼"], "names follow the language")
+    appLanguage = language
+
+    _ = NSApplication.shared
+    let app = AppController()
+    app.buildMenu(); let count = app.item.menu?.items.count
+    app.buildMenu()                                // raises if an item is still in the old menu
+    check(app.item.menu?.items.count == count, "menu can be rebuilt")
+    NSStatusBar.system.removeStatusItem(app.item)
+
+    ConnectionTest.run(check)
 
     print(failures == 0 ? "selftest PASS" : "selftest FAILED (\(failures))")
     return failures == 0

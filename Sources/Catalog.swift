@@ -3,16 +3,15 @@ import Foundation
 /// Names shown in the settings window. IDs are Loupedeck+ control IDs; Lightroom names are checked against
 /// Lightroom 10's LrAppController.
 enum Catalog {
-  struct Control: Identifiable, Hashable { let id: Int; let name: String; let isDial: Bool; let group: String }
-  struct Item: Identifiable, Hashable { let id: String; let name: String }
+  // Both languages are kept and `name` is looked up when drawn, so switching language takes effect right away.
+  struct Control: Identifiable, Hashable { let id: Int; let ko: String; let en: String; let isDial: Bool; var name: String { L(ko, en) } }
+  struct Item: Identifiable, Hashable { let id: String; let ko: String; let en: String; var name: String { L(ko, en) } }
 
   static let colors = [("Red", "빨강"), ("Orange", "주황"), ("Yellow", "노랑"), ("Green", "초록"),
                        ("Aqua", "아쿠아"), ("Blue", "파랑"), ("Purple", "보라"), ("Magenta", "마젠타")]
 
   static let controls: [Control] = {
     var c: [Control] = []
-    let main = L("다이얼", "Dials"), hsl = L("컬러 휠", "Color wheels")
-    let keys = L("버튼", "Buttons"), presets = L("프리셋 버튼", "Preset buttons")
     for (id, ko, en) in [(33, "Exposure 다이얼", "Exposure dial"), (46, "Contrast 다이얼", "Contrast dial"),
                          (40, "Highlights 다이얼", "Highlights dial"), (44, "Shadows 다이얼", "Shadows dial"),
                          (35, "Whites 다이얼", "Whites dial"), (34, "Blacks 다이얼", "Blacks dial"),
@@ -20,11 +19,11 @@ enum Catalog {
                          (37, "Vibrance 다이얼", "Vibrance dial"), (36, "Saturation 다이얼", "Saturation dial"),
                          (45, "Clarity 다이얼", "Clarity dial"), (41, "D1 다이얼", "D1 dial"), (42, "D2 다이얼", "D2 dial"),
                          (48, "Control Dial", "Control Dial")] {
-      c.append(Control(id: id, name: L(ko, en), isDial: true, group: main))
+      c.append(Control(id: id, ko: ko, en: en, isDial: true))
     }
     for (row, (ko, en)) in [("Hue", "Hue"), ("Sat", "Sat"), ("Lum", "Lum"), ("B&W", "B&W")].enumerated() {
       for (i, col) in colors.enumerated() {
-        c.append(Control(id: 1 + row * 8 + i, name: L("\(col.1) 휠 (\(ko) 페이지)", "\(col.0) wheel (\(en) page)"), isDial: true, group: hsl))
+        c.append(Control(id: 1 + row * 8 + i, ko: "\(col.1) 휠 (\(ko) 페이지)", en: "\(col.0) wheel (\(en) page)", isDial: true))
       }
     }
     let buttons: [(Int, String)] = [
@@ -33,12 +32,12 @@ enum Catalog {
       (76, "↑"), (77, "↓"), (78, "←"), (79, "→"), (95, "Undo"), (96, "Redo"), (92, "Copy"), (93, "Paste"),
       (88, "Export"), (97, "Screen Mode"), (102, "Before After"),
     ]
-    for (id, label) in buttons { c.append(Control(id: id, name: L("\(label) 버튼", "\(label) button"), isDial: false, group: keys)) }
+    for (id, label) in buttons { c.append(Control(id: id, ko: "\(label) 버튼", en: "\(label) button", isDial: false)) }
     for (id, label, ko, en) in [(71, "Shift", "빨강", "red"), (72, "Ctrl", "노랑", "yellow"), (73, "⌘", "초록", "green"),
                                 (74, "Alt", "파랑", "blue"), (75, "Tab", "보라", "purple")] {
-      c.append(Control(id: id, name: L("\(label) 버튼 (Col 모드 · \(ko))", "\(label) button (Col mode · \(en))"), isDial: false, group: keys))
+      c.append(Control(id: id, ko: "\(label) 버튼 (Col 모드 · \(ko))", en: "\(label) button (Col mode · \(en))", isDial: false))
     }
-    for i in 0..<8 { c.append(Control(id: 80 + i, name: L("P\(i + 1) 버튼", "P\(i + 1) button"), isDial: false, group: presets)) }
+    for i in 0..<8 { c.append(Control(id: 80 + i, ko: "P\(i + 1) 버튼", en: "P\(i + 1) button", isDial: false)) }
     return c
   }()
 
@@ -57,10 +56,10 @@ enum Catalog {
       ("PerspectiveVertical", "세로 원근", "Vertical"), ("PerspectiveHorizontal", "가로 원근", "Horizontal"),
       ("PerspectiveRotate", "회전", "Rotate"), ("PerspectiveScale", "비율", "Scale"),
       ("LensManualDistortionAmount", "왜곡", "Distortion"),
-    ].map { Item(id: $0.0, name: L($0.1, $0.2)) }
+    ].map { Item(id: $0.0, ko: $0.1, en: $0.2) }
     for (kind, ko, en) in [("HueAdjustment", "색상", "Hue"), ("SaturationAdjustment", "채도", "Saturation"),
                            ("LuminanceAdjustment", "광도", "Luminance"), ("GrayMixer", "흑백", "B&W")] {
-      for col in colors { p.append(Item(id: kind + col.0, name: L("\(ko) · \(col.1)", "\(en) · \(col.0)"))) }
+      for col in colors { p.append(Item(id: kind + col.0, ko: "\(ko) · \(col.1)", en: "\(en) · \(col.0)")) }
     }
     return p
   }()
@@ -94,7 +93,7 @@ enum Catalog {
     ("editInPhotoshop", "Photoshop에서 편집", "Edit in Photoshop"), ("openHDRMerge", "HDR 병합", "HDR merge"),
     ("openPanoramaMerge", "파노라마 병합", "Panorama merge"), ("showFilters", "필터 보기", "Show filters"),
     ("clearFilters", "필터 해제", "Clear filters"), ("autoRedeye", "적목 자동 보정", "Auto red-eye"),
-  ].map { Item(id: $0.0, name: L($0.1, $0.2)) }
+  ].map { Item(id: $0.0, ko: $0.1, en: $0.2) }
 
   static let keys: [String] = ["\\", "g", "e", "d", "f", "r", "k", "m", "y", "z", "space", "return", "tab", "escape", "delete",
                                 "left", "right", "up", "down"] + "abchijlnopqstuvwx0123456789".map(String.init)

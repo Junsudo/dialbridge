@@ -49,16 +49,14 @@ final class MIDIInput {
     var packet = UnsafeRawPointer(list).advanced(by: MemoryLayout<MIDIEventList>.offset(of: \.packet)!)
       .assumingMemoryBound(to: MIDIEventPacket.self)
     for _ in 0..<list.pointee.numPackets {
-      let count = Int(packet.pointee.wordCount)
-      withUnsafeBytes(of: packet.pointee.words) { raw in
-        let words = raw.bindMemory(to: UInt32.self)
-        var i = 0
-        let end = min(count, words.count)
-        while i < end {
-          let w = words[i], type = Int(w >> 28)
-          if type == 0x2, let e = decode([UInt8((w >> 16) & 0xFF), UInt8((w >> 8) & 0x7F), UInt8(w & 0x7F)]) { out.append(e) }
-          i += umpWords[type]
-        }
+      // Read in place: packets are variable length, so copying the whole 64-word struct could read past the list.
+      let words = UnsafeRawPointer(packet).advanced(by: MemoryLayout<MIDIEventPacket>.offset(of: \.words)!)
+      let end = min(Int(packet.pointee.wordCount), 64)
+      var i = 0
+      while i < end {
+        let w = words.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self), type = Int(w >> 28)
+        if type == 0x2, let e = decode([UInt8((w >> 16) & 0xFF), UInt8((w >> 8) & 0x7F), UInt8(w & 0x7F)]) { out.append(e) }
+        i += umpWords[type]
       }
       packet = UnsafePointer(MIDIEventPacketNext(packet))
     }

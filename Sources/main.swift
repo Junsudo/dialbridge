@@ -9,7 +9,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-settings"), i + 1 < Co
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   let s = SettingsWindow()
-  s.show(mapping: .defaults, presets: ["BW 01 Acros", "Classic Chrome"]) { _ in }
+  s.show(mapping: .defaults, presets: ["BW 01 Acros", "Classic Chrome"], inBackground: true) { _ in }
   if CommandLine.arguments.contains("--fn") { s.model?.showFn = true }
   if let h = CommandLine.arguments.firstIndex(of: "--hover"), h + 1 < CommandLine.arguments.count { s.model?.hover = Int(CommandLine.arguments[h + 1]) }
   if let h = CommandLine.arguments.firstIndex(of: "--search"), h + 1 < CommandLine.arguments.count { s.model?.renderSearch = CommandLine.arguments[h + 1] }

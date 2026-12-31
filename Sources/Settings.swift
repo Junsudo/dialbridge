@@ -22,7 +22,9 @@ final class SettingsModel: ObservableObject {
   @Published var colorKeys = false
   @Published var activeSlot = Slot.turn
   var learnFlash = 0
-  @Published var language = appLanguage { didSet { if language != oldValue { appLanguage = language; onLanguage() } } }
+  @Published var language = appLanguage { didSet { if language != oldValue {
+    appLanguage = language; UserDefaults.standard.set(language, forKey: "language"); onLanguage()
+  } } }
   var onLanguage: () -> Void = {}
   @Published var deviceStatus = ""
   @Published var lightroomStatus = ""
@@ -367,8 +369,8 @@ struct SettingsView: View {
   var footer: some View {
     HStack(spacing: 22) {
       SwitchToggle(title: L("기기에서 눌러 선택", "Select by pressing on device"), isOn: $model.learn)
-        .help(L("켜 두면 기기에서 누른 컨트롤이 그림에서 선택되고, 그동안 Lightroom에는 보내지 않습니다.",
-                "When on, pressing a control on the device selects it here and nothing is sent to Lightroom."))
+        .help(L("켜 두면 이 창이 앞에 있는 동안 기기에서 누른 컨트롤이 그림에서 선택되고 Lightroom에는 보내지 않습니다.",
+                "When on, and while this window is in front, pressing a control on the device selects it here and nothing is sent to Lightroom."))
       HStack(spacing: 10) {
         Text(L("Fn + 다이얼 속도", "Fn + dial speed")).font(.app(12)).foregroundStyle(.secondary)
         NumberStepper(value: Binding(get: { model.mapping.fnDialMultiplier }, set: { model.mapping.fnDialMultiplier = $0; model.changed() }),
@@ -478,7 +480,13 @@ struct LibraryView: View {
 
   enum Tab: CaseIterable { case all, sliders, commands, presets, keys }
 
-  struct Entry: Hashable { let value: String; let name: String }
+  struct Entry: Hashable {
+    let value: String; let name: String
+    var other = ""   // English name, so search finds it in either language
+    init(value: String, name: String) { self.value = value; self.name = name }
+    init(_ kind: String, _ i: Catalog.Item) { value = kind + i.id; name = i.name; other = i.en }
+    func matches(_ q: String) -> Bool { name.localizedCaseInsensitiveContains(q) || other.localizedCaseInsensitiveContains(q) }
+  }
   struct Folder { let id: String; let title: String; let icon: String; let tab: Tab; let entries: [Entry] }
 
   func tabShort(_ t: Tab) -> String {
@@ -506,13 +514,13 @@ struct LibraryView: View {
     var basic = [Entry(value: "", name: L("아무것도 안 함", "Nothing"))]
     if isDial { basic.insert(Entry(value: "reset", name: L("기본값으로 되돌리기", "Reset to default")), at: 0) }
     if model.activeSlot == .fnPress { basic.insert(Entry(value: "same", name: L("Fn 없이 누를 때와 같음", "Same as without Fn")), at: 0) }
-    let base = Catalog.params.prefix(24).map { Entry(value: "param:" + $0.id, name: $0.name) }
-    let color = Catalog.params.dropFirst(24).map { Entry(value: "param:" + $0.id, name: $0.name) }
+    let base = Catalog.params.prefix(24).map { Entry("param:", $0) }
+    let color = Catalog.params.dropFirst(24).map { Entry("param:", $0) }
     var f = [Folder(id: "basic", title: L("일반", "General"), icon: "circle.dashed", tab: .all, entries: basic),
              Folder(id: "light", title: L("조정 슬라이더", "Adjustment sliders"), icon: "slider.horizontal.3", tab: .sliders, entries: base),
              Folder(id: "hsl", title: L("색상 혼합 · 흑백", "Color mixer · B&W"), icon: "paintpalette", tab: .sliders, entries: color)]
     for (i, g) in Catalog.commandGroups.enumerated() {
-      f.append(Folder(id: "cmd\(i)", title: g.0, icon: "folder", tab: .commands, entries: g.1.map { Entry(value: "cmd:" + $0.id, name: $0.name) }))
+      f.append(Folder(id: "cmd\(i)", title: g.0, icon: "folder", tab: .commands, entries: g.1.map { Entry("cmd:", $0) }))
     }
     if !isDial && ui.tab != .sliders { f.removeAll { $0.tab == .sliders } }
     f.append(Folder(id: "presets", title: L("내 프리셋", "My presets"), icon: "camera.filters", tab: .presets,
@@ -521,7 +529,7 @@ struct LibraryView: View {
                     entries: Catalog.keys.map { Entry(value: "key:" + $0, name: SettingsView.keyName($0)) }))
     let q = ui.q.trimmingCharacters(in: .whitespaces)
     return f.filter { ui.tab == .all || $0.tab == ui.tab || $0.id == "basic" }
-      .map { q.isEmpty ? $0 : Folder(id: $0.id, title: $0.title, icon: $0.icon, tab: $0.tab, entries: $0.entries.filter { $0.name.localizedCaseInsensitiveContains(q) }) }
+      .map { q.isEmpty ? $0 : Folder(id: $0.id, title: $0.title, icon: $0.icon, tab: $0.tab, entries: $0.entries.filter { $0.matches(q) }) }
       .filter { !q.isEmpty ? !$0.entries.isEmpty : true }
   }
 
@@ -631,9 +639,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
   var onClose: () -> Void = {}
   var onLanguage: () -> Void = {}
 
-  var isLearning: Bool { window != nil && model?.learn == true }
+  /// Only while the window is in front: with Lightroom in front the device keeps working even if Settings is open.
+  var isLearning: Bool { NSApp.isActive && window?.isKeyWindow == true && model?.learn == true }
 
-  func show(mapping: Mapping, presets: [String], save: @escaping (Mapping) -> Void) {
+  func show(mapping: Mapping, presets: [String], inBackground: Bool = false, save: @escaping (Mapping) -> Void) {
     if let window { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); return }
     let m = SettingsModel(mapping: mapping)
     m.presets = presets
@@ -668,6 +677,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
       }
       return nil
     }
+    if inBackground { w.orderBack(nil); return }
     NSApp.activate(ignoringOtherApps: true)
     w.makeKeyAndOrderFront(nil)
   }
